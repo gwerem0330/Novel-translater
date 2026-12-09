@@ -1,5 +1,10 @@
 name: Build APK
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,3 +24,10 @@ jobs:
         with:
           name: novel-translator-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "novel-translator-$TAG.apk"
+          gh release create "$TAG" "novel-translator-$TAG.apk" --target "${{ github.sha }}" --title "웹소설 번역기 $TAG" --notes "자동 빌드된 APK입니다. 아래 Assets의 apk 파일을 받아 설치하세요."
