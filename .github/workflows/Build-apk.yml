@@ -14,7 +14,9 @@ jobs:
         with: {node-version: 20}
       - uses: actions/setup-java@v5
         with: {distribution: temurin, java-version: 17}
-      - run: mkdir -p www && cp index.html www/
+      - run: |
+          mkdir -p www && cp index.html www/
+          sed -i "s/__BUILD__/${{ github.run_number }}/" www/index.html
       - run: npm install
       - run: npx cap add android
       - name: Patch AndroidManifest
@@ -25,6 +27,7 @@ jobs:
           cat $M
       - name: Set version code
         run: sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
+      - run: grep -n versionCode android/app/build.gradle
       - run: npx cap sync android
       - name: Use fixed signing key (so updates install over the old app)
         run: |
