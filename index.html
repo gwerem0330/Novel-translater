@@ -12,7 +12,7 @@ input,textarea,select{width:100%;background:var(--card);color:var(--fg);border:1
 .v{display:none;padding:10px}.v.on{display:block}.bar{display:flex;gap:6px;margin:6px 0}.bar>*{flex:1}
 .row{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:11px;margin:5px 0;background:var(--card);border-radius:8px}
 .mu,small{opacity:.65}h4{margin:16px 0 4px;color:var(--ac)}
-#st{font-size:13px;margin:6px 0;min-height:18px}#pg{height:5px;background:var(--card);border-radius:3px}#pgi{height:5px;background:var(--ac);border-radius:3px;width:0}
+#st{font-size:13px;margin:6px 0;min-height:18px}.spin{display:none;width:14px;height:14px;border:2px solid var(--bd);border-top-color:var(--ac);border-radius:50%;animation:spn .8s linear infinite;vertical-align:-2px;margin-right:6px}@keyframes spn{to{transform:rotate(360deg)}}#pg{height:5px;background:var(--card);border-radius:3px}#pgi{height:5px;background:var(--ac);border-radius:3px;width:0}
 #ttl{font-weight:700;font-size:1.3em;margin:14px 0;cursor:pointer}#txt{white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;padding-bottom:16px}
 #txt p{margin:0 0 var(--sg,0);min-height:1em}#txt p[data-i]{cursor:pointer}#txt p.bl{height:1em;min-height:0;margin:0}#txt p.pd{opacity:.4}
 .orig{font:14px/1.5 system-ui,sans-serif;white-space:pre-wrap;opacity:.8;background:var(--card);border-left:3px solid var(--ac);border-radius:4px;padding:6px 10px;margin:3px 0 8px;cursor:pointer}
@@ -25,7 +25,7 @@ input,textarea,select{width:100%;background:var(--card);color:var(--fg);border:1
 <div id="read" class="v on">
 <input id="url" type="url" placeholder="웹소설 회차 링크(URL) 붙여넣기"><input id="wn" placeholder="작품명 (비우면 자동 인식)">
 <div class="bar"><button class="p" onclick="start()">▶ 번역 시작</button><button onclick="pause()">⏸ 일시중지</button></div>
-<div id="st"></div><div id="pg"><div id="pgi"></div></div><div id="ttl" onclick="tg0()"></div><div id="ot" class="orig" style="display:none" onclick="tg0()"></div><div id="txt"></div><div class="bar" id="nb" style="margin:18px 0 90px"><button onclick="nav(-1)">◀ 이전화</button><button onclick="nav(1)">다음화 ▶</button></div></div>
+<div id="st"><span id="sp" class="spin"></span><span id="stt"></span></div><div id="pg"><div id="pgi"></div></div><div id="ttl" onclick="tg0()"></div><div id="ot" class="orig" style="display:none" onclick="tg0()"></div><div id="txt"></div><div class="bar" id="nb" style="margin:18px 0 90px"><button onclick="nav(-1)">◀ 이전화</button><button onclick="nav(1)">다음화 ▶</button></div></div>
 <div id="lib" class="v"></div><div id="set" class="v"></div>
 <button id="fab" class="p" onclick="oe()">✏️ 선택 단어 수정</button>
 <div id="md"><div><b>번역 수정 (다음 번역부터 계속 적용)</b>
@@ -45,7 +45,7 @@ const DP=`[공리]
 직역투를 피하며 최대한 자연스럽게 의역하되, 원문의 말투와 내용은 철저히 유지. 원문의 사실 관계를 왜곡하거나 고유명사의 과한 현지화 금지.
 일본어 고유명사는 국립국어원 표기법을 무시하고 해당 장르 및 작품에서 대중에게 친숙한 서브컬처 통용 표기를 최우선하되, 통용 표기가 불확실하다면 실제 일본어 발음에 가깝게 표기.
 일본어가 아닌 중국어 고유명사는 원어 발음 대신 한국 한자음을 엄격히 지키며 표기.`;
-const D={keys:[],model:'auto',mo:[],mx:[],prompt:DP,gl:[],font:'system-ui,sans-serif',fsize:18,lh:1.8,theme:'light',cbg:'#ffffff',cfg:'#222222',chunk:2000,sel:'',sg:.6,ab:true,abn:3,abq:false,abk:true,bc:0,pv:3};
+const D={keys:[],model:'auto',mo:[],mx:[],prompt:DP,gl:[],font:'system-ui,sans-serif',fsize:18,lh:1.8,theme:'light',cbg:'#ffffff',cfg:'#222222',chunk:2000,sel:'',sg:.6,ls:{k:'num',d:1},ab:true,abn:3,abq:false,abk:true,bc:0,pv:3};
 const MODELS=[['gemini-3.8-flash','Gemini 3.8 Flash'],['gemini-3.6-flash','Gemini 3.6 Flash'],['gemini-4-hydrogen','Gemini 4 Hydrogen'],['gemini-3-flash-preview','Gemini 3 Flash'],['gemini-3.5-flash-lite','Gemini 3.5 Flash Lite'],['gemini-3.1-flash-lite','Gemini 3.1 Flash Lite']],MID=MODELS.map(m=>m[0]),MN=Object.fromEntries(MODELS);
 const SV=JSON.parse(localStorage.S||'{}');if(!(SV.pv>=2))delete SV.prompt;SV.pv=3;delete SV.models;
 const S=Object.assign({},D,SV);S.mo=[...S.mo.filter(x=>MID.includes(x)),...MID.filter(x=>!S.mo.includes(x))];S.mx=S.mx.filter(x=>MID.includes(x));if(S.model!='auto'&&!MID.includes(S.model))S.model='auto';
@@ -105,8 +105,8 @@ let j={};try{j=await r.json()}catch{}
 if(!r.ok){const e=new Error(j.error?.message||'HTTP '+r.status);e.code=r.status;e.msg=JSON.stringify(j.error||'');throw e}
 const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();if(!t){const e=new Error('빈 응답: '+(j.promptFeedback?.blockReason||j.candidates?.[0]?.finishReason||'?'));e.code='empty';throw e}return t}
 async function tChunk(text){let tries=0;while(true){if(R.stop)throw'stop';if(!models().length)throw new Error('사용할 모델이 없습니다. 설정에서 모델을 하나 이상 켜세요');const c=pick();
-if(!c){const w=nextWait();if(w==null)throw new Error('사용 가능한 API 키가 없습니다. 설정에서 키를 등록/확인하세요.');const end=Date.now()+w;while(Date.now()<end){if(R.stop)throw'stop';st(`⏳ 모든 API 사용량 제한 — ${Math.ceil((end-Date.now())/1000)}초 후 자동 재개`);await sl(1000)}continue}
-try{st(`번역 중… (${c.k.label} / ${MN[c.m]||c.m})`);const r=await call(c,text);tries=0;return r}
+if(!c){const w=nextWait();if(w==null)throw new Error('사용 가능한 API 키가 없습니다. 설정에서 키를 등록/확인하세요.');const end=Date.now()+w;while(Date.now()<end){spin(false);if(R.stop)throw'stop';st(`⏳ 모든 API 사용량 제한 — ${Math.ceil((end-Date.now())/1000)}초 후 자동 재개`);await sl(1000)}continue}
+try{st(`번역 중… (${c.k.label} / ${MN[c.m]||c.m})`);spin(true);const r=await call(c,text);tries=0;return r}
 catch(e){if(e==='stop')throw e;const n=Date.now(),m=e.msg||e.message||'';c.k.cool=c.k.cool||{};
 if(e.code==429){const day=/PerDay|per day|daily/i.test(m),z=/limit:\s*0\b/.test(m),rd=/(\d+)(\.\d+)?s/.exec(m);c.k.cool[c.m]=z?n+864e5:day?dayEnd():n+(rd?(+rd[1]+2)*1000:62000);st(`⚠ ${c.k.label} · ${MN[c.m]||c.m} 사용량 제한 → 다른 모델로 전환`)}
 else if(e.code==503||e.code==500||e.code==504){c.k.cool[c.m]=n+20000;if(++tries>12)throw e}
@@ -116,7 +116,7 @@ else if(e.code==403){c.k.cool[c.m]=n+864e5}
 else if(e.code=='empty'||e.code==400){if(++tries>4)throw e}
 else{if(++tries>10)throw new Error('네트워크 오류: '+e.message);st('네트워크 오류, 재시도…');await sl(3000)}
 sv()}}}
-const st=t=>$('#st').textContent=t;
+const st=t=>$('#stt').textContent=t,spin=on=>$('#sp').style.display=on?'inline-block':'none';
 /* ---------- 화면 출력 (줄 단위, 원문 줄바꿈 유지) ---------- */
 const OPEN=new Set();
 function paint(){const e=R.ep,o=$('#ot');if(!e){$('#ttl').textContent='';$('#txt').textContent='';o.style.display='none';o.dataset.e='';OPEN.clear();return}
@@ -142,18 +142,21 @@ const body=ids.map(i=>`<p id="${i}">${xe(ep.lines[i])}</p>`).join('\n');
 const raw=await tChunk(`<main id="원문">\n${body}\n</main>\n<main id="번역">\n`);
 const m=parse(raw);let n=0;for(const i of ids)if(m[i]){ep.tr[i]=post(m[i]);n++}
 if(n){fails=0;await put('eps',ep);if(R.ep===ep)paint()}else if(++fails>3)throw new Error('번역 결과에서 줄 ID(<p id>)를 찾지 못했습니다. 모델을 바꿔 보세요')}
-if(ep.tr.every(x=>x!=null)){ep.done=true;await put('eps',ep);st('✔ 번역 완료 · 내 서재에 저장됨');await autoBk()}else if(R.stop)st('⏸ 일시중지됨 (이어서 시작 가능)')}
+if(ep.tr.every(x=>x!=null)){ep.done=true;ep.tt=Date.now();await put('eps',ep);st('✔ 번역 완료 · 내 서재에 저장됨');await autoBk()}else if(R.stop)st('⏸ 일시중지됨 (이어서 시작 가능)')}
 catch(e){if(e!=='stop')st('❌ '+(e.message||e)+' — [번역 시작]으로 이어서 진행');else st('⏸ 일시중지됨')}
-R.busy=false;wl?.release?.().catch(()=>{});if(R.ep===ep)paint()}
+R.busy=false;spin(false);wl?.release?.().catch(()=>{});if(R.ep===ep)paint()}
 const pause=()=>{if(R.busy){R.stop=true;st('⏸ 진행 중인 구간 완료 후 정지합니다…')}};
 /* ---------- 회차 열기 ---------- */
 const nu=u=>u.trim().split('#')[0];
 async function openUrl(url,wid,auto,from,dir,force){url=nu(url);if(R.busy){R.stop=true;while(R.busy)await sl(100)}
 let ep=await get('eps',url);if(ep&&!ep.lines){ep=mig(ep);await put('eps',ep)}
-if(!ep){st('본문 가져오는 중…');const c=await crawl(url);const ws=await all('works');let w=wid&&ws.find(x=>x.id==wid);
+if(!ep){st('본문 가져오는 중…');spin(true);let c;try{c=await crawl(url)}finally{spin(false)}const ws=await all('works');let w=wid&&ws.find(x=>x.id==wid);
 if(!w){const nm=$('#wn').value.trim()||c.work;w=ws.find(x=>x.title==nm);if(!w){w={id:'w'+Date.now(),title:nm};await put('works',w)}}
-const es=await all('eps'),mm=CH.exec(c.title)||/(\d+)(?!.*\d)/.exec(url),num=mm?+(mm[0].match(/\d+/)||mm[1]):es.filter(e=>e.wid==w.id).length+1;
-const lines=[c.title,...c.text.split('\n')];ep={id:url,wid:w.id,num,title:c.title,lines,tr:lines.map(s=>s.trim()?null:''),done:false,next:c.next,prev:c.prev};
+let num=chNum(c.title);
+if(num==null&&from){const fe=await get('eps',from);if(fe&&fe.num!=null)num=fe.num+(dir>0?1:-1)}
+if(num==null){const a=prompt('이 회차가 몇 화인지 숫자로 입력해 주세요.\n(이후 다음화/이전화를 누르면 번호가 자동으로 이어집니다)');num=a&&/^\d+$/.test(a.trim())?+a.trim():null}
+if(num==null){const es=await all('eps');num=es.filter(e=>e.wid==w.id).length+1}
+const lines=[c.title,...c.text.split('\n')];ep={id:url,wid:w.id,num,ct:Date.now(),title:c.title,lines,tr:lines.map(s=>s.trim()?null:''),done:false,next:c.next,prev:c.prev};
 if(from)if(dir>0)ep.prev=from;else ep.next=from;await put('eps',ep)}
 R.ep=ep;if(from)scrollTo(0,0);$('#url').value=url;const w=(await all('works')).find(x=>x.id==ep.wid);if(w)$('#wn').value=w.title;paint();
 st(ep.done?'✔ 저장된 번역본 (API 사용 안 함)':'');if(auto&&(force||!ep.done))translate(ep,force);return ep}
@@ -168,10 +171,15 @@ const oe=()=>{$('#e1').value=ls;$('#e2').value='';$('#e3').value='';$('#md').sty
 async function ok(){const f=$('#e1').value.trim(),t=$('#e2').value.trim();if(!f||!t)return toast('두 칸을 입력하세요');
 const g=S.gl.find(x=>x.from==f);g?(g.to=t,g.src=$('#e3').value.trim()):S.gl.push({from:f,to:t,src:$('#e3').value.trim()});sv();
 if(R.ep){R.ep.tr=R.ep.tr.map(x=>x==null?x:x.split(f).join(t));await put('eps',R.ep);paint()}$('#md').style.display='none';$('#fab').style.display='none';toast('저장됨 · 다음 번역부터 적용')}
+const chNum=t=>{t=String(t||'').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248));for(const x of [/(\d+)\s*(?:화|話|회|장|편)/,/第\s*(\d+)/,/(?:chapter|chap\.?|ch\.?|episode|ep\.?|#)\s*(\d+)/i,/(\d+)\s*$/,/(\d+)/]){const m=x.exec(t);if(m)return+m[1]}return null};
+const fmtT=t=>{const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const sortEps=a=>{const{k,d}=S.ls;return a.sort((x,y)=>{let r;if(k=='name')r=String(x.tr[0]||x.title).localeCompare(String(y.tr[0]||y.title),'ko',{numeric:true});else if(k=='time')r=(x.tt||x.ct||0)-(y.tt||y.ct||0);else r=(x.num||0)-(y.num||0);return r*d||(x.num||0)-(y.num||0)})};
+const sortBar=()=>`<div class=bar><select onchange="S.ls.k=this.value;sv();rLib()">${[['num','화수순'],['name','이름순'],['time','번역시간순']].map(o=>`<option value=${o[0]} ${S.ls.k==o[0]?'selected':''}>${o[1]}</option>`).join('')}</select><button onclick="S.ls.d*=-1;sv();rLib()">${S.ls.d>0?'↑ 오름차순':'↓ 내림차순'}</button></div>`;
+async function editNum(u){const e=await get('eps',u),n=prompt('이 회차의 화 번호',e.num);if(n&&/^\d+$/.test(n.trim())){e.num=+n.trim();await put('eps',e);rLib()}}
 /* ---------- 서재 ---------- */
 let LW=null;async function rLib(){const ws=await all('works'),es=(await all('eps')).map(mig);let h='';
 if(!LW)h=ws.length?ws.map(w=>`<div class=row data-w="${esc(w.id)}" onclick="LW=this.dataset.w;rLib()"><b>${esc(w.title)}</b><span>${es.filter(e=>e.wid==w.id&&e.done).length}화 저장 ›</span></div>`).join(''):'<p class=mu>저장된 작품이 없습니다. 번역하면 자동으로 이곳에 모입니다.</p>';
-else{const w=ws.find(x=>x.id==LW);if(!w){LW=null;return rLib()}h=`<div class=bar><button onclick="LW=null;rLib()">← 작품</button><button onclick="renW()">이름변경</button><button class=dg onclick="delW()">작품 삭제</button></div><h3>${esc(w.title)}</h3>`+es.filter(e=>e.wid==LW).sort((a,b)=>a.num-b.num).map(e=>`<div class=row><span style="flex:1" data-u="${esc(e.id)}" onclick="openEp(this.dataset.u)">${e.num}화 · ${esc(e.tr[0]||e.title)} <small>${e.done?'✔완료':'⏳'+e.tr.filter(x=>x!=null).length+'/'+e.lines.length}</small></span><button class=dg data-u="${esc(e.id)}" onclick="delE(this.dataset.u)">🗑</button></div>`).join('')||'<p class=mu>회차 없음</p>'}
+else{const w=ws.find(x=>x.id==LW);if(!w){LW=null;return rLib()}h=`<div class=bar><button onclick="LW=null;rLib()">← 작품</button><button onclick="renW()">이름변경</button><button class=dg onclick="delW()">작품 삭제</button></div><h3>${esc(w.title)}</h3>${sortBar()}`+sortEps(es.filter(e=>e.wid==LW)).map(e=>`<div class=row><span style="flex:1" data-u="${esc(e.id)}" onclick="openEp(this.dataset.u)">${e.num}화 · ${esc(e.tr[0]||e.title)} <small>${e.done?'✔완료':'⏳'+e.tr.filter(x=>x!=null).length+'/'+e.lines.length}</small>${e.tt?'<br><small>'+fmtT(e.tt)+' 번역</small>':''}</span><button data-u="${esc(e.id)}" onclick="editNum(this.dataset.u)">✎</button><button class=dg data-u="${esc(e.id)}" onclick="delE(this.dataset.u)">🗑</button></div>`).join('')||'<p class=mu>회차 없음</p>'}
 $('#lib').innerHTML='<h3 style="margin-top:0">내 서재</h3>'+h}
 async function delE(u){if(!confirm('이 회차의 번역본을 삭제할까요?\n(이후 다시 요청하면 API로 새로 번역합니다)'))return;await del('eps',u);if(R.ep?.id==u){R.ep=null;paint()}rLib()}
 async function delW(){if(!confirm('작품과 저장된 모든 회차를 삭제할까요?'))return;for(const e of await all('eps'))if(e.wid==LW){await del('eps',e.id);if(R.ep?.id==e.id){R.ep=null;paint()}}await del('works',LW);LW=null;rLib()}
