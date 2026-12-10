@@ -1,4 +1,6 @@
 # 웹소설 번역기 (Gemini)
-1. GitHub에서 새 저장소를 만들고 이 폴더의 모든 파일(.github 폴더 포함)을 업로드
-2. 저장소의 Actions 탭 → "Build APK" 실행 완료 대기(약 5분)
-3. 실행 결과(Artifacts)의 novel-translator-apk 다운로드 → app-debug.apk 설치
+1. 장붕번역기(콜로모) 배껴만든겁니다
+2. 클로드가 다 해줘서 무료쌀먹 토큰 다 쓰면 업뎃못함
+3. release에서 최신버전 apk 설치하면 끝
+4. api는 구글ai스튜디오 gemini api키 받아서 쓰는건데 다른 api 호환되는지는 모름
+5. 모델 사용 우선순위 가급적이면 gemini 3.5 flash lite부터 쓰면됨. 그게 제일 빠르고 사용한도 많은듯
