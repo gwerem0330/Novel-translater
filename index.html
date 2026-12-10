@@ -13,8 +13,8 @@ input,textarea,select{width:100%;background:var(--card);color:var(--fg);border:1
 .row{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:11px;margin:5px 0;background:var(--card);border-radius:8px}
 .mu,small{opacity:.65}h4{margin:16px 0 4px;color:var(--ac)}
 #st{font-size:13px;margin:6px 0;min-height:18px}#pg{height:5px;background:var(--card);border-radius:3px}#pgi{height:5px;background:var(--ac);border-radius:3px;width:0}
-#ttl{font-weight:700;font-size:1.3em;margin:14px 0;cursor:pointer}#txt{white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;padding-bottom:90px}
-#txt p{margin:0;min-height:1em}#txt p[data-i]{cursor:pointer}#txt p.bl{height:1em;min-height:0}#txt p.pd{opacity:.4}
+#ttl{font-weight:700;font-size:1.3em;margin:14px 0;cursor:pointer}#txt{white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;padding-bottom:16px}
+#txt p{margin:0 0 var(--sg,0);min-height:1em}#txt p[data-i]{cursor:pointer}#txt p.bl{height:1em;min-height:0;margin:0}#txt p.pd{opacity:.4}
 .orig{font:14px/1.5 system-ui,sans-serif;white-space:pre-wrap;opacity:.8;background:var(--card);border-left:3px solid var(--ac);border-radius:4px;padding:6px 10px;margin:3px 0 8px;cursor:pointer}
 #fab{display:none;position:fixed;bottom:70px;left:50%;transform:translateX(-50%);z-index:9;box-shadow:0 2px 10px #0006}
 #md{display:none;position:fixed;inset:0;background:#0008;z-index:20;align-items:center;justify-content:center}#md>div{background:var(--bg);padding:16px;border-radius:12px;width:90%}
@@ -24,8 +24,7 @@ input,textarea,select{width:100%;background:var(--card);color:var(--fg);border:1
 <div id="read" class="v on">
 <input id="url" type="url" placeholder="웹소설 회차 링크(URL) 붙여넣기"><input id="wn" placeholder="작품명 (비우면 자동 인식)">
 <div class="bar"><button class="p" onclick="start()">▶ 번역 시작</button><button onclick="pause()">⏸ 일시중지</button></div>
-<div class="bar"><button onclick="nav(-1)">◀ 이전화</button><button onclick="nav(1)">다음화 ▶</button></div>
-<div id="st"></div><div id="pg"><div id="pgi"></div></div><div id="ttl" onclick="tg0()"></div><div id="ot" class="orig" style="display:none" onclick="tg0()"></div><div id="txt"></div></div>
+<div id="st"></div><div id="pg"><div id="pgi"></div></div><div id="ttl" onclick="tg0()"></div><div id="ot" class="orig" style="display:none" onclick="tg0()"></div><div id="txt"></div><div class="bar" id="nb" style="margin:18px 0 90px"><button onclick="nav(-1)">◀ 이전화</button><button onclick="nav(1)">다음화 ▶</button></div></div>
 <div id="lib" class="v"></div><div id="set" class="v"></div>
 <button id="fab" class="p" onclick="oe()">✏️ 선택 단어 수정</button>
 <div id="md"><div><b>번역 수정 (다음 번역부터 계속 적용)</b>
@@ -45,10 +44,12 @@ const DP=`[공리]
 직역투를 피하며 최대한 자연스럽게 의역하되, 원문의 말투와 내용은 철저히 유지. 원문의 사실 관계를 왜곡하거나 고유명사의 과한 현지화 금지.
 일본어 고유명사는 국립국어원 표기법을 무시하고 해당 장르 및 작품에서 대중에게 친숙한 서브컬처 통용 표기를 최우선하되, 통용 표기가 불확실하다면 실제 일본어 발음에 가깝게 표기.
 일본어가 아닌 중국어 고유명사는 원어 발음 대신 한국 한자음을 엄격히 지키며 표기.`;
-const D={keys:[],model:'auto',models:[],prompt:DP,gl:[],font:'system-ui,sans-serif',fsize:18,lh:1.8,theme:'light',cbg:'#ffffff',cfg:'#222222',chunk:2000,sel:'',pv:2};
-const SV=JSON.parse(localStorage.S||'{}');if(SV.pv!=2){delete SV.prompt;SV.pv=2}
-const S=Object.assign({},D,SV),sv=()=>localStorage.S=JSON.stringify(S);sv();
-const AUTO=['gemini-2.5-flash','gemini-2.5-flash-lite','gemini-2.0-flash','gemini-2.0-flash-lite'],API='https://generativelanguage.googleapis.com/v1beta/';
+const D={keys:[],model:'auto',mo:[],mx:[],prompt:DP,gl:[],font:'system-ui,sans-serif',fsize:18,lh:1.8,theme:'light',cbg:'#ffffff',cfg:'#222222',chunk:2000,sel:'',sg:.6,pv:3};
+const MODELS=[['gemini-3.8-flash','Gemini 3.8 Flash'],['gemini-3.6-flash','Gemini 3.6 Flash'],['gemini-4-hydrogen','Gemini 4 Hydrogen'],['gemini-3-flash-preview','Gemini 3 Flash'],['gemini-3.5-flash-lite','Gemini 3.5 Flash Lite'],['gemini-3.1-flash-lite','Gemini 3.1 Flash Lite']],MID=MODELS.map(m=>m[0]),MN=Object.fromEntries(MODELS);
+const SV=JSON.parse(localStorage.S||'{}');if(!(SV.pv>=2))delete SV.prompt;SV.pv=3;delete SV.models;
+const S=Object.assign({},D,SV);S.mo=[...S.mo.filter(x=>MID.includes(x)),...MID.filter(x=>!S.mo.includes(x))];S.mx=S.mx.filter(x=>MID.includes(x));if(S.model!='auto'&&!MID.includes(S.model))S.model='auto';
+const sv=()=>localStorage.S=JSON.stringify(S);sv();
+const API='https://generativelanguage.googleapis.com/v1beta/';
 const GF=['Noto Serif KR','Nanum Myeongjo','Nanum Gothic','Gowun Batang','Gowun Dodum'];
 const FONTS=[['시스템 기본','system-ui,sans-serif'],['고딕','sans-serif'],['명조/바탕','serif'],['고정폭','monospace'],...GF.map(f=>[f+' (온라인)',`'${f}',serif`])];
 const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(e.t);e.t=setTimeout(()=>e.style.display='none',2500)};
@@ -61,7 +62,7 @@ const mig=e=>{if(!e.lines&&e.src){e.lines=[e.src[0],...e.src.slice(1).join('\n')
 /* ---------- 테마 ---------- */
 function applyTheme(){document.body.className=S.theme;const s=document.body.style;if(S.theme=='custom'){s.setProperty('--bg',S.cbg);s.setProperty('--fg',S.cfg)}else{s.removeProperty('--bg');s.removeProperty('--fg')}
 const f=GF.find(g=>S.font.includes(g));if(f&&!document.getElementById('gf'+f)){const l=document.createElement('link');l.id='gf'+f;l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family='+f.replace(/ /g,'+')+'&display=swap';document.head.append(l)}
-const t=$('#txt').style;t.fontFamily=S.font;t.fontSize=S.fsize+'px';t.lineHeight=S.lh;$('#ttl').style.fontFamily=S.font}
+const t=$('#txt').style;t.fontFamily=S.font;t.fontSize=S.fsize+'px';t.lineHeight=S.lh;t.setProperty('--sg',(S.sg||0)+'em');$('#ttl').style.fontFamily=S.font}
 const qd=()=>{S.theme=S.theme=='dark'?'light':'dark';sv();applyTheme()};
 /* ---------- 라우팅 ---------- */
 let cur='read';function showV(v){cur=v;['read','lib','set'].forEach(x=>$('#'+x).classList.toggle('on',x==v));if(v=='lib')rLib();if(v=='set')rSet()}
@@ -92,24 +93,25 @@ const xu=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').r
 const parse=t=>{const m={},re=/<p\s+id\s*=\s*["']?(\d+)["']?\s*>([\s\S]*?)<\/p>/gi;let x;while((x=re.exec(t)))m[+x[1]]=xu(x[2].replace(/\s*\n\s*/g,' ')).trim();return m};
 /* ---------- 번역 엔진 ---------- */
 const R={ep:null,busy:false,stop:false};let wl;
-const models=()=>S.model!="auto"?[S.model]:(S.models.length&&AUTO.some(m=>S.models.includes(m))?AUTO.filter(m=>S.models.includes(m)):AUTO);
-const pick=()=>{const n=Date.now();for(const m of models())for(const k of S.keys)if(!(k.off>n)&&!(k.cool?.[m]>n))return{k,m};return null};
+const models=()=>S.model!='auto'?[S.model]:S.mo.filter(m=>!S.mx.includes(m));
+const pick=()=>{const n=Date.now(),ms=models();for(const k of S.keys){if(k.off>n)continue;for(const m of ms)if(!(k.cool?.[m]>n))return{k,m}}return null};
 const nextWait=()=>{const n=Date.now();let w=Infinity;for(const k of S.keys){if(k.off>n+864e5)continue;for(const m of models()){const t=Math.max(k.off||0,k.cool?.[m]||0);w=Math.min(w,t-n)}}return w==Infinity?null:Math.max(w,1000)};
 const dayEnd=()=>{const d=new Date();d.setUTCHours(8,0,0,0);if(d<=Date.now())d.setUTCDate(d.getUTCDate()+1);return+d};
 const sys=()=>S.prompt+(S.gl.length?'\n\n[사용자 지정 용어집 - 반드시 준수]\n'+S.gl.map(g=>`- ${g.src?`원문 "${g.src}" → "${g.to}"로 번역`:`"${g.from}" 대신 반드시 "${g.to}" 사용`}${g.src&&g.from?` ("${g.from}" 표기 금지)`:''}`).join('\n'):'');
 const post=t=>{for(const g of S.gl)if(g.from)t=t.split(g.from).join(g.to);return t};
-async function call(c,text){const r=await fetch(`${API}models/${c.m}:generateContent?key=${c.k.key}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:sys()}]},contents:[{role:'user',parts:[{text}]}],generationConfig:{temperature:.5},safetySettings:['HARASSMENT','HATE_SPEECH','SEXUALLY_EXPLICIT','DANGEROUS_CONTENT'].map(x=>({category:'HARM_CATEGORY_'+x,threshold:'BLOCK_NONE'}))})});
+async function call(c,text){const r=await fetch(`${API}models/${c.m}:generateContent?key=${c.k.key}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:sys()}]},contents:[{role:'user',parts:[{text}]}],safetySettings:['HARASSMENT','HATE_SPEECH','SEXUALLY_EXPLICIT','DANGEROUS_CONTENT'].map(x=>({category:'HARM_CATEGORY_'+x,threshold:'BLOCK_NONE'}))})});
 let j={};try{j=await r.json()}catch{}
 if(!r.ok){const e=new Error(j.error?.message||'HTTP '+r.status);e.code=r.status;e.msg=JSON.stringify(j.error||'');throw e}
 const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();if(!t){const e=new Error('빈 응답: '+(j.promptFeedback?.blockReason||j.candidates?.[0]?.finishReason||'?'));e.code='empty';throw e}return t}
-async function tChunk(text){let tries=0;while(true){if(R.stop)throw'stop';const c=pick();
+async function tChunk(text){let tries=0;while(true){if(R.stop)throw'stop';if(!models().length)throw new Error('사용할 모델이 없습니다. 설정에서 모델을 하나 이상 켜세요');const c=pick();
 if(!c){const w=nextWait();if(w==null)throw new Error('사용 가능한 API 키가 없습니다. 설정에서 키를 등록/확인하세요.');const end=Date.now()+w;while(Date.now()<end){if(R.stop)throw'stop';st(`⏳ 모든 API 사용량 제한 — ${Math.ceil((end-Date.now())/1000)}초 후 자동 재개`);await sl(1000)}continue}
-try{st(`번역 중… (${c.k.label} / ${c.m})`);const r=await call(c,text);tries=0;return r}
+try{st(`번역 중… (${c.k.label} / ${MN[c.m]||c.m})`);const r=await call(c,text);tries=0;return r}
 catch(e){if(e==='stop')throw e;const n=Date.now(),m=e.msg||e.message||'';c.k.cool=c.k.cool||{};
-if(e.code==429){const day=/PerDay|per day|daily/i.test(m),rd=/(\d+)(\.\d+)?s/.exec(m);c.k.cool[c.m]=day?dayEnd():n+(rd?(+rd[1]+2)*1000:62000);st(`⚠ ${c.k.label} 사용량 제한 → 다른 API로 전환`)}
+if(e.code==429){const day=/PerDay|per day|daily/i.test(m),z=/limit:\s*0\b/.test(m),rd=/(\d+)(\.\d+)?s/.exec(m);c.k.cool[c.m]=z?n+864e5:day?dayEnd():n+(rd?(+rd[1]+2)*1000:62000);st(`⚠ ${c.k.label} · ${MN[c.m]||c.m} 사용량 제한 → 다른 모델로 전환`)}
 else if(e.code==503||e.code==500||e.code==504){c.k.cool[c.m]=n+20000;if(++tries>12)throw e}
 else if(e.code==404){c.k.cool[c.m]=n+864e5}
-else if(e.code==400&&/API key|expired/i.test(m)||e.code==403||e.code==401){c.k.off=8e15;c.k.err=e.message}
+else if(e.code==400&&/API key|expired/i.test(m)||e.code==401||e.code==403&&/API key|leaked/i.test(m)){c.k.off=8e15;c.k.err=e.message}
+else if(e.code==403){c.k.cool[c.m]=n+864e5}
 else if(e.code=='empty'||e.code==400){if(++tries>4)throw e}
 else{if(++tries>10)throw new Error('네트워크 오류: '+e.message);st('네트워크 오류, 재시도…');await sl(3000)}
 sv()}}}
@@ -152,7 +154,7 @@ if(!w){const nm=$('#wn').value.trim()||c.work;w=ws.find(x=>x.title==nm);if(!w){w
 const es=await all('eps'),mm=CH.exec(c.title)||/(\d+)(?!.*\d)/.exec(url),num=mm?+(mm[0].match(/\d+/)||mm[1]):es.filter(e=>e.wid==w.id).length+1;
 const lines=[c.title,...c.text.split('\n')];ep={id:url,wid:w.id,num,title:c.title,lines,tr:lines.map(s=>s.trim()?null:''),done:false,next:c.next,prev:c.prev};
 if(from)if(dir>0)ep.prev=from;else ep.next=from;await put('eps',ep)}
-R.ep=ep;$('#url').value=url;const w=(await all('works')).find(x=>x.id==ep.wid);if(w)$('#wn').value=w.title;paint();
+R.ep=ep;if(from)scrollTo(0,0);$('#url').value=url;const w=(await all('works')).find(x=>x.id==ep.wid);if(w)$('#wn').value=w.title;paint();
 st(ep.done?'✔ 저장된 번역본 (API 사용 안 함)':'');if(auto&&(force||!ep.done))translate(ep,force);return ep}
 async function start(){const u=$('#url').value.trim();if(!u)return toast('링크를 입력하세요');if(!S.keys.length)return toast('설정에서 API 키를 먼저 등록하세요');
 try{if(R.ep&&R.ep.id==nu(u)){translate(R.ep,true)}else await openUrl(u,null,true,null,0,true)}catch(e){st('❌ '+e.message)}}
@@ -178,17 +180,19 @@ const lbl=k=>{const n=Date.now();if(k.off>n+864e5)return'❌ 무효';const c=Mat
 function rKeys(){const e=$('#kl');if(e)e.innerHTML=S.keys.map((k,i)=>`<div class=row><span>${esc(k.label)} <small>…${esc(k.key.slice(-4))}</small><br><small>${lbl(k)}</small></span><button class=dg onclick="S.keys.splice(${i},1);sv();rKeys()">삭제</button></div>`).join('')||'<p class=mu>등록된 키 없음</p>'}
 setInterval(()=>{if(cur=='set')rKeys()},1000);
 function addK(){const ls=$('#nk').value.split(/[\s,]+/).filter(x=>x.length>20);if(!ls.length)return toast('키를 붙여넣으세요');ls.forEach(key=>{if(!S.keys.some(k=>k.key==key))S.keys.push({key,label:($('#kn').value||'API')+(S.keys.length+1),cool:{},off:0})});$('#nk').value='';$('#kn').value='';sv();rKeys()}
-async function ldM(){for(const k of S.keys){try{const j=await(await fetch(`${API}models?pageSize=200&key=${k.key}`)).json();if(j.models){S.models=j.models.filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')&&/gemini/.test(m.name)).map(m=>m.name.replace('models/',''));sv();rSet();return toast('모델 '+S.models.length+'개 불러옴')}}catch{}}toast('불러오기 실패 (키 확인)')}
+const tgM=m=>{S.mx=S.mx.includes(m)?S.mx.filter(x=>x!=m):[...S.mx,m];sv()};const mvM=(i,d)=>{const j=i+d;if(j<0||j>=S.mo.length)return;[S.mo[i],S.mo[j]]=[S.mo[j],S.mo[i]];sv();rSet()};
 const sv2=(k,v,r)=>{S[k]=v;sv();applyTheme();if(r)rSet()};
 function rSet(){const T=[['light','라이트'],['dark','다크'],['sepia','세피아'],['black','블랙'],['custom','직접']];
 $('#set').innerHTML=`<h4>🔑 Gemini API 키 (무제한 등록 · 제한 시 자동 전환)</h4><textarea id=nk rows=3 placeholder="API 키 붙여넣기 (여러 개는 줄바꿈)"></textarea><input id=kn placeholder="이름 (선택)"><div class=bar><button class=p onclick="addK()">키 추가</button><button onclick="S.keys.forEach(k=>{k.cool={};k.off=0});sv();rKeys()">상태 초기화</button></div><div id=kl></div>
-<h4>🤖 모델</h4><select onchange="sv2('model',this.value)"><option value=auto ${S.model=='auto'?'selected':''}>자동 (제한 시 다른 모델/키로 전환)</option>${(S.models.length?S.models:AUTO).map(m=>`<option ${S.model==m?'selected':''}>${esc(m)}</option>`).join('')}</select><button onclick="ldM()">모델 목록 불러오기</button>
+<h4>🤖 모델</h4><select onchange="sv2('model',this.value)"><option value=auto ${S.model=='auto'?'selected':''}>자동 (아래 순서대로 · 한도 초과 시 다음 모델 → 모두 소진되면 다음 API 키)</option>${MODELS.map(m=>`<option value="${m[0]}" ${S.model==m[0]?'selected':''}>${m[1]} 고정</option>`).join('')}</select>
+<small>자동 모드 우선순위 (위가 먼저, 체크 해제 시 사용 안 함)</small>${S.mo.map((m,i)=>`<div class=row><label style="flex:1"><input type=checkbox style="width:auto" ${S.mx.includes(m)?'':'checked'} onchange="tgM('${m}')"> ${MN[m]}</label><button onclick="mvM(${i},-1)">▲</button><button onclick="mvM(${i},1)">▼</button></div>`).join('')}<button onclick="S.mo=[...MID];S.mx=[];sv();rSet()">순서 초기화</button>
 <h4>📝 시스템 프롬프트</h4><textarea rows=8 onchange="sv2('prompt',this.value)">${esc(S.prompt)}</textarea><button onclick="sv2('prompt',DP,1)">기본값 복원</button>
 <h4>🎨 테마 / 글꼴</h4><div class=bar>${T.map(t=>`<button class="${S.theme==t[0]?'on':''}" onclick="sv2('theme','${t[0]}',1)">${t[1]}</button>`).join('')}</div>
 ${S.theme=='custom'?`<div class=bar><label>배경<input type=color value="${S.cbg}" onchange="sv2('cbg',this.value)"></label><label>글자<input type=color value="${S.cfg}" onchange="sv2('cfg',this.value)"></label></div>`:''}
 <select onchange="sv2('font',this.value)">${FONTS.map(f=>`<option value="${esc(f[1])}" ${S.font==f[1]?'selected':''}>${f[0]}</option>`).join('')}</select>
 <label>글자 크기 ${S.fsize}px<input type=range min=12 max=34 value=${S.fsize} oninput="sv2('fsize',+this.value);this.parentNode.firstChild.textContent='글자 크기 '+this.value+'px'"></label>
 <label>줄 간격 ${S.lh}<input type=range min=1.1 max=2.8 step=.1 value=${S.lh} oninput="sv2('lh',+this.value);this.parentNode.firstChild.textContent='줄 간격 '+this.value"></label>
+<label>문장 간격 ${S.sg}em<input type=range min=0 max=3 step=.1 value=${S.sg} oninput="sv2('sg',+this.value);this.parentNode.firstChild.textContent='문장 간격 '+this.value+'em'"></label>
 <h4>✏️ 번역 수정 용어집</h4><small>본문에서 단어를 드래그해 [선택 단어 수정]으로도 추가됩니다.</small>${S.gl.map((g,i)=>`<div class=row><span>${esc(g.from)} → <b>${esc(g.to)}</b> <small>${esc(g.src||'')}</small></span><button class=dg onclick="S.gl.splice(${i},1);sv();rSet()">삭제</button></div>`).join('')}
 <input id=g1 placeholder="잘못된 단어"><input id=g2 placeholder="올바른 단어"><input id=g3 placeholder="원문 단어 (선택)"><button onclick="if($('#g1').value&&$('#g2').value){S.gl.push({from:$('#g1').value,to:$('#g2').value,src:$('#g3').value});sv();rSet()}">용어 추가</button>
 <h4>⚙️ 기타</h4><label>번역 구간 길이(글자) <input type=number value=${S.chunk} onchange="sv2('chunk',Math.max(500,+this.value))"></label><label>본문 CSS 선택자 (자동 인식 실패 시)<input value="${esc(S.sel)}" placeholder="예: #novel_content" onchange="sv2('sel',this.value)"></label>`;rKeys()}
