@@ -32,6 +32,8 @@ jobs:
           mkdir -p ~/.android
           cp debug.keystore ~/.android/debug.keystore
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - name: Show signing fingerprint
+        run: keytool -printcert -jarfile android/app/build/outputs/apk/debug/app-debug.apk | grep -E "Owner|SHA256"
       - uses: actions/upload-artifact@v5
         with:
           name: novel-translator-apk
@@ -42,4 +44,5 @@ jobs:
         run: |
           TAG="v1.0.${{ github.run_number }}"
           cp android/app/build/outputs/apk/debug/app-debug.apk "novel-translator-$TAG.apk"
-          gh release create "$TAG" "novel-translator-$TAG.apk" --target "${{ github.sha }}" --title "웹소설 번역기 $TAG" --notes "자동 빌드된 APK입니다. 아래 Assets의 apk 파일을 받아 설치하세요."
+          FP=$(keytool -printcert -jarfile "novel-translator-$TAG.apk" | grep 'SHA256:' | head -1 | sed 's/^ *//')
+          gh release create "$TAG" "novel-translator-$TAG.apk" --target "${{ github.sha }}" --title "웹소설 번역기 $TAG" --notes "자동 빌드된 APK입니다. 아래 Assets의 apk 파일을 받아 설치하세요. 서명 지문(같은 값이어야 덮어 설치 가능): $FP"
