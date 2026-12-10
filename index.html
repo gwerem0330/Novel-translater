@@ -206,7 +206,7 @@ ${S.theme=='custom'?`<div class=bar><label>배경<input type=color value="${S.cb
 <h4>⚙️ 기타</h4><label>번역 구간 길이(글자) <input type=number value=${S.chunk} onchange="sv2('chunk',Math.max(500,+this.value))"></label><label>본문 CSS 선택자 (자동 인식 실패 시)<input value="${esc(S.sel)}" placeholder="예: #novel_content" onchange="sv2('sel',this.value)"></label>`;rKeys()}
 
 /* ---------- 백업 / 복원 ---------- */
-const BDIR='NovelTranslator',isNat=()=>!!window.Capacitor?.isNativePlatform?.(),FS=()=>isNat()?Capacitor.registerPlugin('Filesystem'):null,SH=()=>isNat()?Capacitor.registerPlugin('Share'):null;
+const BDIR='NovelTranslator',isNat=()=>!!window.Capacitor?.isNativePlatform?.(),plug=n=>{const C=window.Capacitor;if(!C||!C.isNativePlatform?.())return null;if(C.Plugins&&C.Plugins[n])return C.Plugins[n];if(typeof C.registerPlugin=='function')return C.registerPlugin(n);if(typeof C.nativePromise=='function')return new Proxy({},{get:(_,m)=>m=='then'?undefined:o=>C.nativePromise(n,m,o||{})});return null},FS=()=>plug('Filesystem'),SH=()=>plug('Share');
 const pad=n=>String(n).padStart(2,'0');
 async function mkBackup(){const o={app:'novel-translator',v:1,time:Date.now(),S:JSON.parse(JSON.stringify(S)),works:await all('works'),eps:await all('eps')};if(!S.abk)o.S.keys=[];return JSON.stringify(o)}
 async function saveBackup(share){const json=await mkBackup(),d=new Date(),nm=`backup-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`,fs=FS();
