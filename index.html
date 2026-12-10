@@ -204,7 +204,7 @@ ${S.theme=='custom'?`<div class=bar><label>배경<input type=color value="${S.cb
 <label>문장 간격 ${S.sg}em<input type=range min=0 max=3 step=.1 value=${S.sg} oninput="sv2('sg',+this.value);this.parentNode.firstChild.textContent='문장 간격 '+this.value+'em'"></label>
 <h4>✏️ 번역 수정 용어집</h4><small>본문에서 단어를 드래그해 [선택 단어 수정]으로도 추가됩니다.</small>${S.gl.map((g,i)=>`<div class=row><span>${esc(g.from)} → <b>${esc(g.to)}</b> <small>${esc(g.src||'')}</small></span><button class=dg onclick="S.gl.splice(${i},1);sv();rSet()">삭제</button></div>`).join('')}
 <input id=g1 placeholder="잘못된 단어"><input id=g2 placeholder="올바른 단어"><input id=g3 placeholder="원문 단어 (선택)"><button onclick="if($('#g1').value&&$('#g2').value){S.gl.push({from:$('#g1').value,to:$('#g2').value,src:$('#g3').value});sv();rSet()}">용어 추가</button>
-<h4>💾 백업 / 복원</h4><small>백업 파일은 폰의 Documents/NovelTranslator 폴더에 저장됩니다. 앱을 지우고 다시 깔아도 파일은 남습니다.</small>
+<h4>💾 백업 / 복원</h4><small>백업은 폰의 Documents/NovelTranslator/novel-translator-backup.json 파일 하나에 덮어써서 저장됩니다. 앱을 지우고 다시 깔아도 파일은 남습니다.</small>
 <div class=bar><button class=p onclick="manBk(false)">💾 백업 저장</button><button onclick="manBk(true)">📤 내보내기(공유)</button></div>
 <div class=bar><button onclick="restoreFolder()">📂 폴더 최신 백업 복원</button><button onclick="pickBackup()">📥 파일에서 복원</button></div>
 <label><input type=checkbox style="width:auto" ${S.ab?'checked':''} onchange="sv2('ab',this.checked)"> 자동 백업 사용</label>
@@ -217,14 +217,19 @@ ${S.theme=='custom'?`<div class=bar><label>배경<input type=color value="${S.cb
 const BDIR='NovelTranslator',isNat=()=>!!window.Capacitor?.isNativePlatform?.(),plug=n=>{const C=window.Capacitor;if(!C||!C.isNativePlatform?.())return null;if(C.Plugins&&C.Plugins[n])return C.Plugins[n];if(typeof C.registerPlugin=='function')return C.registerPlugin(n);if(typeof C.nativePromise=='function')return new Proxy({},{get:(_,m)=>m=='then'?undefined:o=>C.nativePromise(n,m,o||{})});return null},FS=()=>plug('Filesystem'),SH=()=>plug('Share');
 const pad=n=>String(n).padStart(2,'0');
 async function mkBackup(){const o={app:'novel-translator',v:1,time:Date.now(),S:JSON.parse(JSON.stringify(S)),works:await all('works'),eps:await all('eps')};if(!S.abk)o.S.keys=[];return JSON.stringify(o)}
-async function saveBackup(share){const json=await mkBackup(),d=new Date(),nm=`backup-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`,fs=FS();
-if(!fs){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));a.download=nm;a.click();return nm}
-await fs.writeFile({path:BDIR+'/'+nm,data:json,directory:'DOCUMENTS',encoding:'utf8',recursive:true});
-try{const l=await fs.readdir({path:BDIR,directory:'DOCUMENTS'}),f=l.files.map(x=>x.name).filter(n=>/^backup-.*\.json$/.test(n)).sort().reverse();for(const n of f.slice(5))try{await fs.deleteFile({path:BDIR+'/'+n,directory:'DOCUMENTS'})}catch{}}catch{}
-if(share){const r=await fs.writeFile({path:nm,data:json,directory:'CACHE',encoding:'utf8'});await SH().share({title:'웹소설 번역기 백업',files:[r.uri]})}
-return nm}
-async function findBackup(){const fs=FS();if(!fs)return null;try{const l=await fs.readdir({path:BDIR,directory:'DOCUMENTS'}),f=l.files.map(x=>x.name).filter(n=>/^backup-.*\.json$/.test(n)).sort().reverse();
-for(const n of f){try{const r=await fs.readFile({path:BDIR+'/'+n,directory:'DOCUMENTS',encoding:'utf8'}),t=typeof r.data=='string'?r.data:await r.data.text();JSON.parse(t);return t}catch{}}}catch{}return null}
+const BFILE='novel-translator-backup.json';
+async function saveBackup(share){const json=await mkBackup(),fs=FS();
+if(!fs){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));a.download=BFILE;a.click();return BFILE}
+const path=BDIR+'/'+BFILE,o={path,data:json,directory:'DOCUMENTS',encoding:'utf8',recursive:true};
+try{await fs.writeFile(o)}catch(e){try{await fs.deleteFile({path,directory:'DOCUMENTS'})}catch{}await fs.writeFile(o)}
+try{const l=await fs.readdir({path:BDIR,directory:'DOCUMENTS'});for(const f of l.files)if(/^backup-.*\.json$/.test(f.name))try{await fs.deleteFile({path:BDIR+'/'+f.name,directory:'DOCUMENTS'})}catch{}}catch{}
+if(share){const r=await fs.writeFile({path:BFILE,data:json,directory:'CACHE',encoding:'utf8'});await SH().share({title:'웹소설 번역기 백업',files:[r.uri]})}
+return BFILE}
+async function findBackup(){const fs=FS();if(!fs)return null;
+const rd=async n=>{const r=await fs.readFile({path:BDIR+'/'+n,directory:'DOCUMENTS',encoding:'utf8'}),t=typeof r.data=='string'?r.data:await r.data.text();JSON.parse(t);return t};
+try{return await rd(BFILE)}catch{}
+try{const l=await fs.readdir({path:BDIR,directory:'DOCUMENTS'}),f=l.files.map(x=>x.name).filter(n=>/^backup-.*\.json$/.test(n)).sort().reverse();for(const n of f){try{return await rd(n)}catch{}}}catch{}
+return null}
 async function applyBackup(t){const o=JSON.parse(t);if(o.app!='novel-translator'||!o.S)throw new Error('올바른 백업 파일이 아닙니다');
 for(const w of o.works||[])await put('works',w);for(const e of o.eps||[])await put('eps',e);
 const keep=S.keys;Object.assign(S,o.S);if(!S.keys||!S.keys.length)S.keys=keep;sv()}
@@ -233,7 +238,8 @@ async function manBk(share){try{const n=await saveBackup(share);toast(isNat()?'�
 async function restoreFolder(){const t=await findBackup();if(!t)return toast('폴더에서 읽을 수 있는 백업이 없습니다. [백업 파일에서 복원]을 이용하세요');
 if(!confirm('폴더의 최신 백업을 불러옵니다.\n(같은 회차는 백업 내용으로 덮어씁니다)'))return;try{await applyBackup(t);toast('✔ 복원 완료, 앱을 다시 불러옵니다');reloadSoon()}catch(e){toast('⚠ 복원 실패: '+e.message)}}
 const pickBackup=()=>$('#bf').click();
-async function onPick(inp){const f=inp.files[0];inp.value='';if(!f)return;if(!confirm('선택한 백업을 불러옵니다.\n(같은 회차는 백업 내용으로 덮어씁니다)'))return;try{await applyBackup(await f.text());$('#rb').style.display='none';toast('✔ 복원 완료, 앱을 다시 불러옵니다');reloadSoon()}catch(e){toast('⚠ 복원 실패: '+e.message)}}
+async function onPick(inp){const f=inp.files[0];if(!f)return;let t;try{t=await f.text()}catch(e){try{t=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsText(f)})}catch(e2){inp.value='';return toast('⚠ 선택한 파일을 읽지 못했습니다. [폴더 최신 백업 복원]을 이용해 보세요')}}
+inp.value='';if(!confirm('선택한 백업을 불러옵니다.\n(같은 회차는 백업 내용으로 덮어씁니다)'))return;try{await applyBackup(t);$('#rb').style.display='none';toast('✔ 복원 완료, 앱을 다시 불러옵니다');reloadSoon()}catch(e){toast('⚠ 복원 실패: '+e.message)}}
 async function autoBk(){if(!S.ab||!FS())return;S.bc=(S.bc||0)+1;sv();if(S.bc<(S.abn||3))return;S.bc=0;sv();
 try{await saveBackup(false);if(!S.abq)toast('💾 자동 백업 완료')}catch(e){if(!S.abq)toast('⚠ 자동 백업 실패: '+(e.message||e))}}
 async function firstRun(){if(localStorage.rc||!FS())return;localStorage.rc=1;const ws=await all('works');if(ws.length||S.keys.length)return;
