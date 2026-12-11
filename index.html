@@ -25,7 +25,7 @@ input,textarea,select{width:100%;background:var(--card);color:var(--fg);border:1
 <div id="read" class="v on">
 <input id="url" type="url" placeholder="웹소설 회차 링크(URL) 붙여넣기"><input id="wn" placeholder="작품명 (비우면 자동 인식)">
 <div class="bar"><button class="p" onclick="start()">▶ 번역 시작</button><button onclick="pause()">⏸ 일시중지</button></div>
-<div id="st"><span class="spin"></span><span class="stt"></span></div><div id="pg"><div id="pgi"></div></div><div id="ttl" onclick="tg0()"></div><div id="ot" class="orig" style="display:none" onclick="tg0()"></div><div id="src"></div><div id="txt"></div><div id="st2" style="font-size:13px;margin:16px 0 0;min-height:18px"><span class="spin"></span><span class="stt"></span></div><div class="bar" id="nb" style="margin:8px 0 90px"><button onclick="nav(-1)">◀ 이전화</button><button onclick="nav(1)">다음화 ▶</button></div></div>
+<div id="st"><span class="spin"></span><span class="stt"></span></div><div class="pfs" style="font-size:12px;opacity:.7;white-space:pre-line"></div><div id="pg"><div id="pgi"></div></div><div id="ttl" onclick="tg0()"></div><div id="ot" class="orig" style="display:none" onclick="tg0()"></div><div id="src"></div><div id="txt"></div><div id="st2" style="font-size:13px;margin:16px 0 0;min-height:18px"><span class="spin"></span><span class="stt"></span></div><div class="pfs" style="font-size:12px;opacity:.7;white-space:pre-line"></div><div class="bar" id="nb" style="margin:8px 0 90px"><button onclick="nav(-1)">◀ 이전화</button><button onclick="nav(1)">다음화 ▶</button></div></div>
 <div id="lib" class="v"></div><div id="set" class="v"></div>
 <button id="fab" class="p" onclick="oe()">✏️ 선택 단어 수정</button>
 <div id="md"><div><b>번역 수정 (다음 번역부터 계속 적용)</b>
@@ -45,9 +45,9 @@ const DP=`[공리]
 직역투를 피하며 최대한 자연스럽게 의역하되, 원문의 말투와 내용은 철저히 유지. 원문의 사실 관계를 왜곡하거나 고유명사의 과한 현지화 금지.
 일본어 고유명사는 국립국어원 표기법을 무시하고 해당 장르 및 작품에서 대중에게 친숙한 서브컬처 통용 표기를 최우선하되, 통용 표기가 불확실하다면 실제 일본어 발음에 가깝게 표기.
 일본어가 아닌 중국어 고유명사는 원어 발음 대신 한국 한자음을 엄격히 지키며 표기.`;
-const D={keys:[],model:'auto',mo:[],mx:[],prompt:DP,gl:[],font:'system-ui,sans-serif',fsize:18,lh:1.8,theme:'light',cbg:'#ffffff',cfg:'#222222',chunk:2000,sel:'',sg:.6,ls:{k:'num',d:1},fd:[],fs:{k:'name',d:1},ko:true,ab:true,abn:3,abq:false,abk:true,bc:0,pv:3};
-const MODELS=[['gemini-3.8-flash','Gemini 3.8 Flash'],['gemini-3.6-flash','Gemini 3.6 Flash'],['gemini-4-hydrogen','Gemini 4 Hydrogen'],['gemini-3-flash-preview','Gemini 3 Flash'],['gemini-3.5-flash-lite','Gemini 3.5 Flash Lite'],['gemini-3.1-flash-lite','Gemini 3.1 Flash Lite']],MID=MODELS.map(m=>m[0]),MN=Object.fromEntries(MODELS);
-const SV=JSON.parse(localStorage.S||'{}');if(!(SV.pv>=2))delete SV.prompt;SV.pv=3;delete SV.models;
+const D={keys:[],model:'auto',mo:[],mx:[],prompt:DP,gl:[],font:'system-ui,sans-serif',fsize:18,lh:1.8,theme:'light',cbg:'#ffffff',cfg:'#222222',chunk:2000,sel:'',sg:.6,ls:{k:'num',d:1},fd:[],fs:{k:'name',d:1},ko:true,ab:true,abn:3,abq:false,abk:true,bc:0,pf:true,pfn:3,tz:'Asia/Seoul',pv:4};
+const MODELS=[['gemini-3.5-flash-lite','Gemini 3.5 Flash Lite'],['gemini-3.1-flash-lite','Gemini 3.1 Flash Lite'],['gemini-3.8-flash','Gemini 3.8 Flash'],['gemini-3.6-flash','Gemini 3.6 Flash'],['gemini-4-hydrogen','Gemini 4 Hydrogen'],['gemini-3-flash-preview','Gemini 3 Flash']],MID=MODELS.map(m=>m[0]),MN=Object.fromEntries(MODELS);
+const SV=JSON.parse(localStorage.S||'{}');if(!(SV.pv>=2))delete SV.prompt;if(!(SV.pv>=4)&&JSON.stringify(SV.mo)==JSON.stringify(['gemini-3.8-flash','gemini-3.6-flash','gemini-4-hydrogen','gemini-3-flash-preview','gemini-3.5-flash-lite','gemini-3.1-flash-lite']))SV.mo=[];SV.pv=4;delete SV.models;
 const S=Object.assign({},D,SV);S.mo=[...S.mo.filter(x=>MID.includes(x)),...MID.filter(x=>!S.mo.includes(x))];S.mx=S.mx.filter(x=>MID.includes(x));if(S.model!='auto'&&!MID.includes(S.model))S.model='auto';
 const sv=()=>localStorage.S=JSON.stringify(S);sv();
 const API='https://generativelanguage.googleapis.com/v1beta/';
@@ -96,26 +96,31 @@ const parse=t=>{const m={},re=/<p\s+id\s*=\s*["']?(\d+)["']?\s*>([\s\S]*?)<\/p>/
 /* ---------- 번역 엔진 ---------- */
 const R={ep:null,busy:false,stop:false};let wl;
 const models=()=>S.model!='auto'?[S.model]:S.mo.filter(m=>!S.mx.includes(m));
-const pick=()=>{const n=Date.now(),ms=models();for(const k of S.keys){if(k.off>n)continue;for(const m of ms)if(!(k.cool?.[m]>n))return{k,m}}return null};
+const pick=(pref=0)=>{const n=Date.now(),ms=models(),K=S.keys,L=K.length;for(let i=0;i<L;i++){const k=K[(pref+i)%L];if(k.off>n)continue;for(const m of ms)if(!(k.cool?.[m]>n))return{k,m}}return null};
 const nextWait=()=>{const n=Date.now();let w=Infinity;for(const k of S.keys){if(k.off>n+864e5)continue;for(const m of models()){const t=Math.max(k.off||0,k.cool?.[m]||0);w=Math.min(w,t-n)}}return w==Infinity?null:Math.max(w,1000)};
-const dayEnd=()=>{const d=new Date();d.setUTCHours(8,0,0,0);if(d<=Date.now())d.setUTCDate(d.getUTCDate()+1);return+d};
+const TZS=[['Asia/Seoul','한국 (KST, UTC+9)','KST'],['Asia/Tokyo','일본 (JST, UTC+9)','JST'],['Asia/Shanghai','중국 (CST, UTC+8)','CST'],['UTC','UTC','UTC'],['Europe/London','영국','런던'],['Europe/Paris','유럽 중부 (CET)','CET'],['America/New_York','미국 동부 (ET)','ET'],['America/Chicago','미국 중부 (CT)','CT'],['America/Los_Angeles','미국 서부 (PT)','PT'],['Pacific/Honolulu','하와이','HST']];
+const tzShort=()=>(TZS.find(t=>t[0]==S.tz)||[0,0,S.tz])[2];
+const laSec=()=>{const p=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hourCycle:'h23',hour:'numeric',minute:'numeric',second:'numeric'}).formatToParts(new Date()),g=t=>+p.find(x=>x.type==t).value;return g('hour')*3600+g('minute')*60+g('second')};
+const dayEnd=()=>Date.now()+(86400-laSec())*1000;
+const fmtTz=ms=>{try{return new Intl.DateTimeFormat('ko-KR',{timeZone:S.tz,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(ms)}catch{return new Date(ms).toLocaleString('ko-KR')}};
+const fmtDur=ms=>{const s=Math.max(0,Math.ceil(ms/1000)),hh=Math.floor(s/3600),m=Math.floor(s%3600/60);return(hh?hh+'시간 ':'')+((hh||m)?String(m).padStart(2,'0')+'분 ':'')+String(s%60).padStart(2,'0')+'초'};
 const sys=()=>S.prompt+(S.gl.length?'\n\n[사용자 지정 용어집 - 반드시 준수]\n'+S.gl.map(g=>`- ${g.src?`원문 "${g.src}" → "${g.to}"로 번역`:`"${g.from}" 대신 반드시 "${g.to}" 사용`}${g.src&&g.from?` ("${g.from}" 표기 금지)`:''}`).join('\n'):'');
 const post=t=>{for(const g of S.gl)if(g.from)t=t.split(g.from).join(g.to);return t};
 async function call(c,text){const r=await fetch(`${API}models/${c.m}:generateContent?key=${c.k.key}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:sys()}]},contents:[{role:'user',parts:[{text}]}],safetySettings:['HARASSMENT','HATE_SPEECH','SEXUALLY_EXPLICIT','DANGEROUS_CONTENT'].map(x=>({category:'HARM_CATEGORY_'+x,threshold:'BLOCK_NONE'}))})});
 let j={};try{j=await r.json()}catch{}
 if(!r.ok){const e=new Error(j.error?.message||'HTTP '+r.status);e.code=r.status;e.msg=JSON.stringify(j.error||'');throw e}
 const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();if(!t){const e=new Error('빈 응답: '+(j.promptFeedback?.blockReason||j.candidates?.[0]?.finishReason||'?'));e.code='empty';throw e}return t}
-async function tChunk(text){let tries=0;while(true){if(R.stop)throw'stop';if(!models().length)throw new Error('사용할 모델이 없습니다. 설정에서 모델을 하나 이상 켜세요');const c=pick();
-if(!c){const w=nextWait();if(w==null)throw new Error('사용 가능한 API 키가 없습니다. 설정에서 키를 등록/확인하세요.');const end=Date.now()+w;while(Date.now()<end){spin(false);if(R.stop)throw'stop';st(`⏳ 모든 API 사용량 제한 — ${Math.ceil((end-Date.now())/1000)}초 후 자동 재개`);await sl(1000)}continue}
-try{st(`번역 중… (${c.k.label} / ${MN[c.m]||c.m})`);spin(true);const r=await call(c,text);tries=0;return r}
+async function tChunk(text,pref,ctl,ui){let tries=0;while(true){if(ctl.stop)throw'stop';if(!models().length)throw new Error('사용할 모델이 없습니다. 설정에서 모델을 하나 이상 켜세요');const c=pick(pref);
+if(!c){const w=nextWait();if(w==null)throw new Error('사용 가능한 API 키가 없습니다. 설정에서 키를 등록/확인하세요.');const end=Date.now()+w;while(Date.now()<end){if(ui)spin(false);if(ctl.stop)throw'stop';if(ui)st(`⏳ 모든 API 사용량 제한 — ${fmtDur(end-Date.now())} 후 자동 재개${w>120000?` (RPD 초기화 ${fmtTz(end)} ${tzShort()})`:''}`);await sl(1000)}continue}
+try{if(ui){st(`번역 중… (${c.k.label} / ${MN[c.m]||c.m})`);spin(true)}const r=await call(c,text);tries=0;return r}
 catch(e){if(e==='stop')throw e;const n=Date.now(),m=e.msg||e.message||'';c.k.cool=c.k.cool||{};
-if(e.code==429){const day=/PerDay|per day|daily/i.test(m),z=/limit:\s*0\b/.test(m),rd=/(\d+)(\.\d+)?s/.exec(m);c.k.cool[c.m]=z?n+864e5:day?dayEnd():n+(rd?(+rd[1]+2)*1000:62000);st(`⚠ ${c.k.label} · ${MN[c.m]||c.m} 사용량 제한 → 다른 모델로 전환`)}
+if(e.code==429){const day=/PerDay|per day|daily/i.test(m),z=/limit:\s*0\b/.test(m);if(z)c.k.cool[c.m]=n+864e5;else if(day){const t=dayEnd();c.k.cool[c.m]=t;(c.k.rpd=c.k.rpd||{})[c.m]=t}else c.k.cool[c.m]=n+60000;if(ui)st(`⚠ ${c.k.label} · ${MN[c.m]||c.m} ${day?'일일(RPD)':'분당(RPM/TPM)'} 한도 → 다른 API/모델로 전환`)}
 else if(e.code==503||e.code==500||e.code==504){c.k.cool[c.m]=n+20000;if(++tries>12)throw e}
 else if(e.code==404){c.k.cool[c.m]=n+864e5}
 else if(e.code==400&&/API key|expired/i.test(m)||e.code==401||e.code==403&&/API key|leaked/i.test(m)){c.k.off=8e15;c.k.err=e.message}
 else if(e.code==403){c.k.cool[c.m]=n+864e5}
 else if(e.code=='empty'||e.code==400){if(++tries>4)throw e}
-else{if(++tries>10)throw new Error('네트워크 오류: '+e.message);st('네트워크 오류, 재시도…');await sl(3000)}
+else{if(++tries>10)throw new Error('네트워크 오류: '+e.message);if(ui)st('네트워크 오류, 재시도…');await sl(3000)}
 sv()}}}
 const st=t=>document.querySelectorAll('.stt').forEach(e=>e.textContent=t),spin=on=>document.querySelectorAll('.spin').forEach(e=>e.style.display=on?'inline-block':'none');
 /* ---------- 화면 출력 (줄 단위, 원문 줄바꿈 유지) ---------- */
@@ -134,34 +139,64 @@ function tg0(){const o=$('#ot');if(!R.ep)return;if(o.style.display=='none'){o.te
 $('#txt').addEventListener('click',ev=>{const og=ev.target.closest('.orig');if(og){const p=og.previousElementSibling;if(p&&p.dataset.i)OPEN.delete(+p.dataset.i);og.remove();return}
 const p=ev.target.closest('p[data-i]');if(!p||!R.ep||getSelection().toString().trim())return;const i=+p.dataset.i,n=p.nextElementSibling;
 if(n&&n.classList.contains('orig')){n.remove();OPEN.delete(i)}else{const d=document.createElement('div');d.className='orig';d.textContent=R.ep.lines[i];p.after(d);OPEN.add(i)}});
+const INF=new Map(),pct=e=>Math.round(e.tr.filter(x=>x!=null).length/e.lines.length*100);
+async function core(ep,ctl,ui){let fails=0;const pref=ep.num||0;
+while(true){if(ctl.stop)break;const ids=grp(ep);if(!ids.length)break;
+const body=ids.map(i=>`<p id="${i}">${xe(ep.lines[i])}</p>`).join('\n');
+const raw=await tChunk(`<main id="원문">\n${body}\n</main>\n<main id="번역">\n`,pref,ctl,ui);
+const m=parse(raw);let n=0;for(const i of ids)if(m[i]){ep.tr[i]=post(m[i]);n++}
+if(n){fails=0;await put('eps',ep);if(R.ep===ep){paint();if(!ui&&!R.busy)st('⏩ 미리 번역 진행 중 '+pct(ep)+'%')}}else if(++fails>3)throw new Error('번역 결과에서 줄 ID(<p id>)를 찾지 못했습니다. 모델을 바꿔 보세요')}
+if(ep.tr.every(x=>x!=null)&&!ep.done){ep.done=true;ep.tt=Date.now();await put('eps',ep);await autoBk()}}
 async function translate(ep,force){if(R.busy)return;
+if(INF.has(ep.id)){R.ep=ep;paint();st('⏩ 미리 번역 중인 회차입니다 — 완료되면 자동으로 표시됩니다');return}
 if(force&&ep.done){ep.tr=ep.lines.map(s=>s.trim()?null:'');ep.done=false;await put('eps',ep);if(R.ep===ep)paint()}
 if(ep.done){toast('이미 번역된 회차입니다');return}
-R.busy=true;R.stop=false;R.ep=ep;try{wl=await navigator.wakeLock?.request('screen')}catch{}
-try{let fails=0;
-while(true){if(R.stop)break;const ids=grp(ep);if(!ids.length)break;
-const body=ids.map(i=>`<p id="${i}">${xe(ep.lines[i])}</p>`).join('\n');
-const raw=await tChunk(`<main id="원문">\n${body}\n</main>\n<main id="번역">\n`);
-const m=parse(raw);let n=0;for(const i of ids)if(m[i]){ep.tr[i]=post(m[i]);n++}
-if(n){fails=0;await put('eps',ep);if(R.ep===ep)paint()}else if(++fails>3)throw new Error('번역 결과에서 줄 ID(<p id>)를 찾지 못했습니다. 모델을 바꿔 보세요')}
-if(ep.tr.every(x=>x!=null)){ep.done=true;ep.tt=Date.now();await put('eps',ep);st('✔ 번역 완료 · 내 서재에 저장됨');await autoBk()}else if(R.stop)st('⏸ 일시중지됨 (이어서 시작 가능)')}
+R.busy=true;R.stop=false;R.ep=ep;INF.set(ep.id,{ep,ctl:R,fg:true});try{wl=await navigator.wakeLock?.request('screen')}catch{}
+try{await core(ep,R,true);if(ep.done)st('✔ 번역 완료 · 내 서재에 저장됨');else if(R.stop)st('⏸ 일시중지됨 (이어서 시작 가능)')}
 catch(e){if(e!=='stop')st('❌ '+(e.message||e)+' — [번역 시작]으로 이어서 진행');else st('⏸ 일시중지됨')}
-R.busy=false;spin(false);wl?.release?.().catch(()=>{});if(R.ep===ep)paint()}
-const pause=()=>{if(R.busy){R.stop=true;st('⏸ 진행 중인 구간 완료 후 정지합니다…')}};
+INF.delete(ep.id);R.busy=false;spin(false);wl?.release?.().catch(()=>{});if(R.ep===ep)paint();if(ep.done)kickPrefetch(ep)}
+/* ---------- 다음화 미리 번역 ---------- */
+const PF={gen:0,q:[],w:0,fin:0,err:'',walking:false},pfMax=()=>Math.min(3,Math.max(1,S.keys.length));
+function pfStop(){PF.gen++;PF.q=[];PF.walking=false;for(const j of INF.values())if(j.bg)j.ctl.stop=true}
+function pfToggle(){if(!S.pf)pfStop();else if(R.ep&&R.ep.done)kickPrefetch(R.ep)}
+function kickPrefetch(ep){if(!S.pf||!ep||!ep.done||!S.keys.length)return;const gen=++PF.gen;PF.q=[];PF.err='';PF.fin=0;for(const j of INF.values())if(j.bg)j.stale=true;pfWalk(ep,gen)}
+async function pfWalk(ep,gen){PF.walking=true;let cur=ep;
+try{for(let n=0;n<S.pfn;n++){if(PF.gen!=gen)return;const u=cur.next;if(!u)break;let nx;
+try{nx=await ensureEp(u,cur.wid,cur.id,1,true)}catch(e){PF.err='다음화를 가져오지 못했습니다: '+(e.message||e);break}
+if(PF.gen!=gen)return;const j=INF.get(nx.id);
+if(j&&j.bg)j.stale=false;else if(nx.done)PF.fin++;else if(!j&&!PF.q.includes(nx.id)){PF.q.push(nx.id);pfRun()}
+cur=nx;await sl(400)}}
+finally{if(PF.gen==gen){PF.walking=false;for(const j of INF.values())if(j.bg&&j.stale)j.ctl.stop=true}}}
+function pfRun(){while(PF.w<pfMax()&&PF.q.length){PF.w++;pfWorker().finally(()=>{PF.w--;pfRun()})}}
+async function pfWorker(){while(PF.q.length){const id=PF.q.shift();let ep;try{ep=await ensureEp(id)}catch{continue}
+if(!ep||ep.done||INF.has(ep.id))continue;const ctl={stop:false};INF.set(ep.id,{ep,ctl,bg:true,stale:false});
+try{await core(ep,ctl,false);if(ep.done){PF.fin++;if(R.ep===ep){paint();st('✔ 번역 완료 (미리 번역됨)')}}}
+catch(e){if(e!=='stop')PF.err=ep.num+'화 미리 번역 실패: '+(e.message||e)}
+INF.delete(ep.id)}}
+function pfSt(){let t='';if(S.pf){const js=[...INF.values()].filter(j=>j.bg).map(j=>j.ep.num+'화 '+pct(j.ep)+'%'),q=PF.q.length;
+if(js.length||q)t='⏩ 미리 번역 중: '+js.join(', ')+(q?' · 대기 '+q+'개':'')+(PF.fin?' · 준비됨 '+PF.fin:'');else if(PF.walking)t='⏩ 다음화 확인 중…';else if(PF.fin)t='⏩ 미리 번역 완료 (다음 '+PF.fin+'화 준비됨)';
+if(PF.err)t+=(t?'\n':'')+'⚠ '+PF.err}
+document.querySelectorAll('.pfs').forEach(e=>e.textContent=t)}
+setInterval(pfSt,1000);
+const pause=()=>{if(R.busy){R.stop=true;st('⏸ 진행 중인 구간 완료 후 정지합니다…')}pfStop()};
 /* ---------- 회차 열기 ---------- */
 const nu=u=>u.trim().split('#')[0];
-async function openUrl(url,wid,auto,from,dir,force){url=nu(url);if(R.busy){R.stop=true;while(R.busy)await sl(100)}
-let ep=await get('eps',url);if(ep&&!ep.lines){ep=mig(ep);await put('eps',ep)}if(ep&&!ep.url)ep.url=ep.id;
-if(!ep){st('본문 가져오는 중…');spin(true);let c;try{c=await crawl(url)}finally{spin(false)}const ws=await all('works');let w=wid&&ws.find(x=>x.id==wid);
-if(!w){const nm=$('#wn').value.trim()||c.work;w=ws.find(x=>x.title==nm);if(!w){w={id:'w'+Date.now(),title:nm};await put('works',w)}}
+const CR=new Map();
+function ensureEp(url,wid,from,dir,silent){url=nu(url);if(INF.has(url))return Promise.resolve(INF.get(url).ep);if(CR.has(url))return CR.get(url);const p=ensureEp0(url,wid,from,dir,silent).finally(()=>CR.delete(url));CR.set(url,p);return p}
+async function ensureEp0(url,wid,from,dir,silent){let ep=await get('eps',url);if(ep&&!ep.lines){ep=mig(ep);await put('eps',ep)}if(ep&&!ep.url)ep.url=ep.id;if(ep)return ep;
+const c=await crawl(url);const ws=await all('works');let w=wid&&ws.find(x=>x.id==wid);
+if(!w){const nm=(!silent&&$('#wn').value.trim())||c.work;w=ws.find(x=>x.title==nm);if(!w){w={id:'w'+Date.now(),title:nm};await put('works',w)}}
 let num=chNum(c.title);
 if(num==null&&from){const fe=await get('eps',from);if(fe&&fe.num!=null)num=fe.num+(dir>0?1:-1)}
-if(num==null){const a=prompt('이 회차가 몇 화인지 숫자로 입력해 주세요.\n(이후 다음화/이전화를 누르면 번호가 자동으로 이어집니다)');num=a&&/^\d+$/.test(a.trim())?+a.trim():null}
+if(num==null&&!silent){const a=prompt('이 회차가 몇 화인지 숫자로 입력해 주세요.\n(이후 다음화/이전화를 누르면 번호가 자동으로 이어집니다)');num=a&&/^\d+$/.test(a.trim())?+a.trim():null}
 if(num==null){const es=await all('eps');num=es.filter(e=>e.wid==w.id).length+1}
 const lines=[c.title,...c.text.split('\n')];ep={id:url,url,wid:w.id,num,ct:Date.now(),title:c.title,lines,tr:lines.map(s=>s.trim()?null:''),done:false,next:c.next,prev:c.prev};
-if(from)if(dir>0)ep.prev=from;else ep.next=from;await put('eps',ep)}
+if(from)if(dir>0)ep.prev=from;else ep.next=from;await put('eps',ep);return ep}
+async function openUrl(url,wid,auto,from,dir,force){url=nu(url);if(R.busy){R.stop=true;while(R.busy)await sl(100)}
+st('불러오는 중…');spin(true);let ep;try{ep=await ensureEp(url,wid,from,dir,false)}finally{spin(false)}
 R.ep=ep;if(from)scrollTo(0,0);$('#url').value=url;const w=(await all('works')).find(x=>x.id==ep.wid);if(w)$('#wn').value=w.title;paint();
-st(ep.done?'✔ 저장된 번역본 (API 사용 안 함)':'');if(auto&&(force||!ep.done))translate(ep,force);return ep}
+const inf=INF.has(ep.id);st(ep.done?'✔ 저장된 번역본 (API 사용 안 함)':inf?'⏩ 미리 번역 중인 회차입니다 — 완료되면 자동으로 표시됩니다':'');
+if(auto&&!inf&&(force||!ep.done))translate(ep,force);if(ep.done)kickPrefetch(ep);return ep}
 async function start(){const u=$('#url').value.trim();if(!u)return toast('링크를 입력하세요');if(!S.keys.length)return toast('설정에서 API 키를 먼저 등록하세요');
 try{if(R.ep&&R.ep.id==nu(u)){translate(R.ep,true)}else await openUrl(u,null,true,null,0,true)}catch(e){st('❌ '+e.message)}}
 async function nav(d){const e=R.ep;if(!e)return toast('먼저 회차를 여세요');const u=d>0?e.next:e.prev;if(!u)return toast('연결된 링크가 없습니다');if(!S.keys.length&&!(await get('eps',nu(u))))return toast('설정에서 API 키를 등록하세요');
@@ -202,10 +237,13 @@ async function delE(u){if(!confirm('이 회차의 번역본을 삭제할까요?\
 async function delW(){if(!confirm('작품과 저장된 모든 회차를 삭제할까요?'))return;for(const e of await all('eps'))if(e.wid==LW){await del('eps',e.id);if(R.ep?.id==e.id){R.ep=null;paint()}}await del('works',LW);LW=null;rLib()}
 async function renW(){const w=await get('works',LW),n=prompt('작품명',w.title);if(n){w.title=n;await put('works',w);rLib()}}
 /* ---------- 설정 ---------- */
-const lbl=k=>{const n=Date.now();if(k.off>n+864e5)return'❌ 무효';const c=Math.max(k.off||0,...Object.values(k.cool||{}));return c>n?`⏳ ${Math.ceil((c-n)/1000)}초 대기`:'✅ 정상'};
+const lbl=k=>{const n=Date.now();if(k.off>n+864e5)return'❌ 무효';const ms=models();let s;
+if(!ms.length)s='모델 없음';else{const av=ms.filter(m=>!(k.cool?.[m]>n));s=av.length?'✅ 사용 가능'+(av.length<ms.length?` (${av.length}/${ms.length}개 모델)`:''):'⏳ 모든 모델 대기 중 · '+fmtDur(Math.min(...ms.map(m=>(k.cool?.[m]||0)-n)))}
+const d=Object.entries(k.rpd||{}).filter(([m,t])=>t>n);if(d.length)s+=`<br>📛 RPD 소진: ${d.map(([m])=>esc((MN[m]||m).replace('Gemini ',''))).join(', ')} (초기화까지 ${fmtDur(Math.min(...d.map(x=>x[1]))-n)})`;return s};
 function rKeys(){const e=$('#kl');if(e)e.innerHTML=S.keys.map((k,i)=>`<div class=row><span>${esc(k.label)} <small>…${esc(k.key.slice(-4))}</small><br><small>${lbl(k)}</small></span><button class=dg onclick="S.keys.splice(${i},1);sv();rKeys()">삭제</button></div>`).join('')||'<p class=mu>등록된 키 없음</p>';const t=$('#kt');if(t&&e){t.textContent=(S.ko?'▾ ':'▸ ')+'등록된 API 키 '+S.keys.length+'개 '+(S.ko?'(접기)':'(펼치기)');e.style.display=S.ko?'block':'none'}}
 const tgK=()=>{S.ko=!S.ko;sv();rKeys()};
-setInterval(()=>{if(cur=='set')rKeys()},1000);
+const rRpd=()=>{const e=$('#rpd');if(!e)return;const t=dayEnd();e.innerHTML=`다음 RPD 초기화 (구글 기준 태평양시 자정)<br><b>${fmtTz(t)} (${tzShort()})</b><br>남은 시간: <b>${fmtDur(t-Date.now())}</b>`};
+setInterval(()=>{if(cur=='set'){rKeys();rRpd()}},1000);
 function addK(){const ls=$('#nk').value.split(/[\s,]+/).filter(x=>x.length>20);if(!ls.length)return toast('키를 붙여넣으세요');ls.forEach(key=>{if(!S.keys.some(k=>k.key==key))S.keys.push({key,label:($('#kn').value||'API')+(S.keys.length+1),cool:{},off:0})});$('#nk').value='';$('#kn').value='';sv();rKeys()}
 const tgM=m=>{S.mx=S.mx.includes(m)?S.mx.filter(x=>x!=m):[...S.mx,m];sv()};const mvM=(i,d)=>{const j=i+d;if(j<0||j>=S.mo.length)return;[S.mo[i],S.mo[j]]=[S.mo[j],S.mo[i]];sv();rSet()};
 const sv2=(k,v,r)=>{S[k]=v;sv();applyTheme();if(r)rSet()};
@@ -213,6 +251,10 @@ function rSet(){const T=[['light','라이트'],['dark','다크'],['sepia','세�
 $('#set').innerHTML=`<h4>🔑 Gemini API 키 (무제한 등록 · 제한 시 자동 전환)</h4><textarea id=nk rows=3 placeholder="API 키 붙여넣기 (여러 개는 줄바꿈)"></textarea><input id=kn placeholder="이름 (선택)"><div class=bar><button class=p onclick="addK()">키 추가</button><button onclick="S.keys.forEach(k=>{k.cool={};k.off=0});sv();rKeys()">상태 초기화</button></div><button id=kt onclick="tgK()" style="width:100%;margin:6px 0"></button><div id=kl></div>
 <h4>🤖 모델</h4><select onchange="sv2('model',this.value)"><option value=auto ${S.model=='auto'?'selected':''}>자동 (아래 순서대로 · 한도 초과 시 다음 모델 → 모두 소진되면 다음 API 키)</option>${MODELS.map(m=>`<option value="${m[0]}" ${S.model==m[0]?'selected':''}>${m[1]} 고정</option>`).join('')}</select>
 <small>자동 모드 우선순위 (위가 먼저, 체크 해제 시 사용 안 함)</small>${S.mo.map((m,i)=>`<div class=row><label style="flex:1"><input type=checkbox style="width:auto" ${S.mx.includes(m)?'':'checked'} onchange="tgM('${m}')"> ${MN[m]}</label><button onclick="mvM(${i},-1)">▲</button><button onclick="mvM(${i},1)">▼</button></div>`).join('')}<button onclick="S.mo=[...MID];S.mx=[];sv();rSet()">순서 초기화</button>
+<h4>⏩ 다음화 미리 번역</h4><label><input type=checkbox style="width:auto" ${S.pf?'checked':''} onchange="sv2('pf',this.checked);pfToggle()"> 미리 번역 사용 (번역 완료 후 다음화를 백그라운드에서 번역)</label>
+<label>미리 번역할 화수 ${S.pfn}화<input type=range min=1 max=10 step=1 value=${S.pfn} oninput="sv2('pfn',+this.value);this.parentNode.firstChild.textContent='미리 번역할 화수 '+this.value+'화'" onchange="pfToggle()"></label>
+<small>현재 화 기준 앞으로 N화까지 항상 번역되어 있도록 유지합니다. API 키가 여러 개면 화수마다 다른 키를 사용합니다.</small>
+<h4>🕒 시간대 / RPD 초기화</h4><select onchange="sv2('tz',this.value);rRpd()">${TZS.map(t=>`<option value="${t[0]}" ${S.tz==t[0]?'selected':''}>${t[1]}</option>`).join('')}</select><div id=rpd class=row style="display:block;line-height:1.6"></div>
 <h4>📝 시스템 프롬프트</h4><textarea rows=8 onchange="sv2('prompt',this.value)">${esc(S.prompt)}</textarea><button onclick="sv2('prompt',DP,1)">기본값 복원</button>
 <h4>🎨 테마 / 글꼴</h4><div class=bar>${T.map(t=>`<button class="${S.theme==t[0]?'on':''}" onclick="sv2('theme','${t[0]}',1)">${t[1]}</button>`).join('')}</div>
 ${S.theme=='custom'?`<div class=bar><label>배경<input type=color value="${S.cbg}" onchange="sv2('cbg',this.value)"></label><label>글자<input type=color value="${S.cfg}" onchange="sv2('cfg',this.value)"></label></div>`:''}
@@ -229,7 +271,7 @@ ${S.theme=='custom'?`<div class=bar><label>배경<input type=color value="${S.cb
 <label>자동 백업 간격 (번역 완료 N회마다)<input type=number min=1 value=${S.abn} onchange="sv2('abn',Math.max(1,+this.value||3))"></label>
 <label><input type=checkbox style="width:auto" ${S.abq?'checked':''} onchange="sv2('abq',this.checked)"> 자동 백업 알림 끄기 (조용히 백업)</label>
 <label><input type=checkbox style="width:auto" ${S.abk?'checked':''} onchange="sv2('abk',this.checked)"> 백업에 API 키 포함</label>
-<h4>⚙️ 기타</h4><label>번역 구간 길이(글자) <input type=number value=${S.chunk} onchange="sv2('chunk',Math.max(500,+this.value))"></label><label>본문 CSS 선택자 (자동 인식 실패 시)<input value="${esc(S.sel)}" placeholder="예: #novel_content" onchange="sv2('sel',this.value)"></label><p class=mu><small>앱 빌드: v1.0.${BUILD}</small></p>`;rKeys()}
+<h4>⚙️ 기타</h4><label>번역 구간 길이(글자) <input type=number value=${S.chunk} onchange="sv2('chunk',Math.max(500,+this.value))"></label><label>본문 CSS 선택자 (자동 인식 실패 시)<input value="${esc(S.sel)}" placeholder="예: #novel_content" onchange="sv2('sel',this.value)"></label><p class=mu><small>앱 빌드: v1.0.${BUILD}</small></p>`;rKeys();rRpd()}
 
 /* ---------- 백업 / 복원 ---------- */
 const BDIR='NovelTranslator',isNat=()=>!!window.Capacitor?.isNativePlatform?.(),plug=n=>{const C=window.Capacitor;if(!C||!C.isNativePlatform?.())return null;if(C.Plugins&&C.Plugins[n])return C.Plugins[n];if(typeof C.registerPlugin=='function')return C.registerPlugin(n);if(typeof C.nativePromise=='function')return new Proxy({},{get:(_,m)=>m=='then'?undefined:o=>C.nativePromise(n,m,o||{})});return null},FS=()=>plug('Filesystem'),SH=()=>plug('Share');
