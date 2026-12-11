@@ -9,6 +9,7 @@
 body.dark{color-scheme:dark;--bg:#171719;--fg:#f0f0f2;--surface:#222226;--surface-2:#2b2b30;--muted:#a2a2aa;--border:#39393f;--accent:#f0f0f2;--accent-soft:#37373d;--danger:#ff8585;--shadow:0 8px 28px rgba(0,0,0,.18)}
 body.sepia{color-scheme:light;--bg:#f5efe3;--fg:#493e30;--surface:#fffaf0;--surface-2:#eee5d5;--muted:#837665;--border:#e1d6c4;--accent:#594a38;--accent-soft:#e9dfcf}
 body.black{color-scheme:dark;--bg:#000;--fg:#ededed;--surface:#101012;--surface-2:#18181b;--muted:#999;--border:#2a2a2d;--accent:#fff;--accent-soft:#252529;--shadow:none}
+body.green{color-scheme:light;--bg:rgb(164,204,163);--fg:rgb(26,26,26);--surface:#b8d7b7;--surface-2:#d0e4cf;--muted:#526451;--border:#91b58f;--accent:#1a1a1a;--accent-soft:#dcebdc;--danger:#943f3f;--shadow:0 8px 28px rgba(26,26,26,.08)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);transition:background .18s,color .18s}
 button,input,textarea,select{font:inherit}
@@ -168,6 +169,9 @@ h4{margin:18px 0 7px;color:var(--fg);font-size:14px}
   .settings-category{min-height:70px;padding:12px}
   .settings-panel{padding:13px}
 }
+/* Theme selector: six buttons in a 3-column x 2-row grid. */
+.theme-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.theme-options>*{width:100%;min-width:0;flex:none;white-space:nowrap;word-break:keep-all;text-align:center;padding:10px 4px;font-size:clamp(11px,calc(13px * var(--ui-scale,1)),15px);letter-spacing:-.35px}
 /* UI font scale: translated chapter title and translated body remain at their own sizes. */
 body{font-size:calc(15px * var(--ui-scale,1))}
 button,input,textarea,select{font-size:calc(14px * var(--ui-scale,1))}
@@ -462,7 +466,7 @@ function cpU(){const u=R.ep&&(R.ep.url||R.ep.id);if(!u)return;(navigator.clipboa
 function tg0(){const o=$('#ot');if(!R.ep)return;if(o.style.display=='none'){o.textContent=R.ep.lines[0];o.style.display='block'}else o.style.display='none'}
 $('#txt').addEventListener('click',ev=>{const og=ev.target.closest('.orig');if(og){const p=og.previousElementSibling;if(p&&p.dataset.i)OPEN.delete(+p.dataset.i);og.remove();return}
 const p=ev.target.closest('p[data-i]');if(!p||!R.ep||getSelection().toString().trim())return;const i=+p.dataset.i,n=p.nextElementSibling;
-if(n&&n.classList.contains('orig')){n.remove();OPEN.delete(i)}else{const d=document.createElement('div');d.className='orig';d.textContent=R.ep.lines[i];p.after(d);OPEN.add(i)}});
+if(n&&n.classList.contains('orig')){n.remove();OPEN.delete(i)}else{ $('#txt').querySelectorAll('.orig').forEach(x=>x.remove());OPEN.clear();const d=document.createElement('div');d.className='orig';d.textContent=R.ep.lines[i];p.after(d);OPEN.add(i)}});
 const INF=new Map(),pct=e=>Math.round(e.tr.filter(x=>x!=null).length/e.lines.length*100);
 async function core(ep,ctl,ui){let fails=0;const pref=ep.num||0;
 while(true){if(ctl.stop)break;const ids=grp(ep);if(!ids.length)break;
@@ -620,7 +624,7 @@ ${S.gl.map((g,i)=>`<div class="row"><span>${esc(g.from)} → <b>${esc(g.to)}</b>
 <button class="p" onclick="if($('#g1').value.trim()&&$('#g2').value.trim()){S.gl.push({from:$('#g1').value.trim(),to:$('#g2').value.trim(),src:$('#g3').value.trim()});sv();rSet()}else toast('잘못된 표현과 올바른 표현을 입력하세요')">용어 추가</button>
 </section>`;
 }else if(S.setTab=='theme'){
-const T=[['light','라이트'],['dark','다크'],['sepia','세피아'],['black','블랙'],['custom','사용자 지정']];
+const T=[['light','라이트'],['dark','다크'],['sepia','세피아'],['black','블랙'],['custom','사용자 지정'],['green','그린']];
 panel=`<section class="settings-card">
 <div class="section-head"><h3>화면 테마</h3><p>번역 화면과 설정 화면에 적용할 색상 테마를 선택합니다.</p></div>
 <div class="bar theme-options">${T.map(t=>`<button class="${S.theme==t[0]?'on':''}" onclick="sv2('theme','${t[0]}',1)">${t[1]}</button>`).join('')}</div>
