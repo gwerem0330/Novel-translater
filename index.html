@@ -45,11 +45,49 @@ const DP=`[공리]
 직역투를 피하며 최대한 자연스럽게 의역하되, 원문의 말투와 내용은 철저히 유지. 원문의 사실 관계를 왜곡하거나 고유명사의 과한 현지화 금지.
 일본어 고유명사는 국립국어원 표기법을 무시하고 해당 장르 및 작품에서 대중에게 친숙한 서브컬처 통용 표기를 최우선하되, 통용 표기가 불확실하다면 실제 일본어 발음에 가깝게 표기.
 일본어가 아닌 중국어 고유명사는 원어 발음 대신 한국 한자음을 엄격히 지키며 표기.`;
-const D={keys:[],model:'auto',mo:[],mx:[],prompt:DP,gl:[],font:'system-ui,sans-serif',fsize:18,lh:1.8,theme:'light',cbg:'#ffffff',cfg:'#222222',chunk:2000,sel:'',sg:.6,ls:{k:'num',d:1},fd:[],fs:{k:'name',d:1},ko:true,ab:true,abn:3,abq:false,abk:true,bc:0,pf:true,pfn:3,tz:'Asia/Seoul',pv:4};
+const D={keys:[],model:'auto',mo:[],mx:[],prompt:DP,gl:[],font:'system-ui,sans-serif',fsize:18,lh:1.8,theme:'light',cbg:'#ffffff',cfg:'#222222',chunk:2000,sel:'',sg:.6,ls:{k:'num',d:1},fd:[],fs:{k:'name',d:1},ko:true,ab:true,abn:3,abq:false,abk:true,bc:0,pf:true,pfn:3,tz:'Asia/Seoul',lg:true,lgv:false,pv:4};
 const MODELS=[['gemini-3.5-flash-lite','Gemini 3.5 Flash Lite'],['gemini-3.1-flash-lite','Gemini 3.1 Flash Lite'],['gemini-3.8-flash','Gemini 3.8 Flash'],['gemini-3.6-flash','Gemini 3.6 Flash'],['gemini-4-hydrogen','Gemini 4 Hydrogen'],['gemini-3-flash-preview','Gemini 3 Flash']],MID=MODELS.map(m=>m[0]),MN=Object.fromEntries(MODELS);
 const SV=JSON.parse(localStorage.S||'{}');if(!(SV.pv>=2))delete SV.prompt;if(!(SV.pv>=4)&&JSON.stringify(SV.mo)==JSON.stringify(['gemini-3.8-flash','gemini-3.6-flash','gemini-4-hydrogen','gemini-3-flash-preview','gemini-3.5-flash-lite','gemini-3.1-flash-lite']))SV.mo=[];SV.pv=4;delete SV.models;
 const S=Object.assign({},D,SV);S.mo=[...S.mo.filter(x=>MID.includes(x)),...MID.filter(x=>!S.mo.includes(x))];S.mx=S.mx.filter(x=>MID.includes(x));if(S.model!='auto'&&!MID.includes(S.model))S.model='auto';
 const sv=()=>localStorage.S=JSON.stringify(S);sv();
+/* ---------- 오류 로그 ---------- */
+const LGK='LG',LGMAX=300,LGI={error:'❌',warn:'⚠️',info:'ℹ️'};let LGO=false,LGA=[];
+try{LGA=JSON.parse(localStorage[LGK]||'[]')}catch{LGA=[]}
+const lgSave=()=>{try{localStorage[LGK]=JSON.stringify(LGA)}catch{LGA=LGA.slice(-50);try{localStorage[LGK]=JSON.stringify(LGA)}catch{}}};
+/* API 키가 로그에 남지 않도록 가림 */
+const lgMask=s=>{s=String(s??'');for(const k of S.keys||[])if(k.key&&k.key.length>8)s=s.split(k.key).join('API키***');return s.replace(/AIza[0-9A-Za-z_\-]{20,}/g,'API키***').replace(/([?&]key=)[^&\s"']+/gi,'$1***')};
+const lgTs=t=>{const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`};
+function logE(src,msg,ctx,lv){try{if(S.lg===false)return;lv=lv||'error';if(lv=='info'&&!S.lgv)return;
+msg=lgMask(msg&&msg.message||msg).slice(0,800);const c={};
+for(const k in ctx||{}){const v=ctx[k];if(v!=null&&v!=='')c[k]=lgMask(typeof v=='object'?JSON.stringify(v):v).slice(0,500)}
+const now=Date.now(),l=LGA[LGA.length-1];
+if(l&&l.s==src&&l.m==msg&&l.v==lv&&now-l.t2<120000){l.n=(l.n||1)+1;l.t2=now}else LGA.push({t:now,t2:now,v:lv,s:src,m:msg,c,n:1});
+if(LGA.length>LGMAX)LGA=LGA.slice(-LGMAX);lgSave();lgRefresh()}catch{}}
+const logOnce=(src,e,ctx)=>{if(e&&e!=='stop'&&!e.logged){logE(src,e,ctx);try{e.logged=true}catch{}}};
+addEventListener('error',ev=>{if(/ResizeObserver/.test(ev.message||''))return;logE('JS 오류',ev.message||'error',{파일:(ev.filename||'').split('/').pop(),줄:ev.lineno,스택:(ev.error&&ev.error.stack||'').split('\n').slice(0,3).join(' | ')})});
+addEventListener('unhandledrejection',ev=>{const r=ev.reason;if(r==='stop')return;logE('처리 안 된 오류',r,{스택:(r&&r.stack||'').split('\n').slice(0,3).join(' | ')})});
+/* Claude에게 붙여넣기 좋은 형태의 리포트 */
+function lgReport(n){const L=LGA.slice(-(n||60));
+const hd=['[웹소설 번역기 오류 로그] (Capacitor 안드로이드 앱 · Gemini API 사용) 아래 로그를 보고 원인과 해결 방법을 알려주세요.',
+`빌드 v1.0.${BUILD} · ${isNat()?'네이티브 앱':'웹 브라우저'} · ${navigator.userAgent}`,
+`API 키 ${S.keys.length}개 · 모델 ${S.model=='auto'?'자동('+models().map(m=>MN[m]||m).join(', ')+')':S.model} · 구간 ${S.chunk}자 · 본문 선택자 ${S.sel||'없음'} · 미리 번역 ${S.pf?S.pfn+'화':'끔'}`,
+`작성 ${new Date().toLocaleString('ko-KR')} · 전체 ${LGA.length}건 중 최근 ${L.length}건`,'-----'];
+return lgMask(hd.concat(L.map(e=>`[${lgTs(e.t)}] ${LGI[e.v]||''} ${e.s}${e.n>1?' ×'+e.n+' (마지막 '+lgTs(e.t2)+')':''}\n  ${e.m}${Object.keys(e.c||{}).length?'\n  '+Object.entries(e.c).map(([k,v])=>k+'='+v).join(' / '):''}`)).join('\n'))}
+function lgRefresh(){const c=$('#lgc');if(c)c.textContent='('+LGA.length+'건)';const e=$('#lgv');if(!e)return;
+if(!LGO){e.innerHTML='';return}
+e.innerHTML=LGA.length?[...LGA].reverse().slice(0,100).map(x=>`<div class=row style="display:block;line-height:1.5"><small>${lgTs(x.t)}${x.n>1?' · ×'+x.n:''} · ${esc(x.s)}</small><br>${LGI[x.v]||''} ${esc(x.m)}${Object.keys(x.c||{}).length?'<br><small>'+Object.entries(x.c).map(([k,v])=>esc(k+'='+v)).join(' · ')+'</small>':''}</div>`).join(''):'<p class=mu>기록된 로그가 없습니다</p>'}
+function lgToggle(){LGO=!LGO;const b=$('#lgb');if(b)b.textContent=LGO?'🙈 로그 닫기':'👁 로그 보기';lgRefresh()}
+function lgClear(){if(!LGA.length)return toast('지울 로그가 없습니다');if(!confirm('저장된 오류 로그를 모두 삭제할까요?'))return;LGA=[];lgSave();lgRefresh();toast('로그를 삭제했습니다')}
+async function lgCopy(){if(!LGA.length)return toast('기록된 로그가 없습니다');const t=lgReport();
+try{await navigator.clipboard.writeText(t);toast('📋 로그 복사됨 — Claude에게 붙여넣어 물어보세요')}
+catch{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch{}a.remove();toast(ok?'📋 로그 복사됨 — Claude에게 붙여넣어 물어보세요':'⚠ 복사 실패 — [내보내기]를 이용하세요')}}
+/* 파일 저장(Documents/NovelTranslator/error-log.txt) + 공유 시트 */
+async function lgShare(){if(!LGA.length)return toast('기록된 로그가 없습니다');const t=lgReport(200),fs=FS();
+try{if(!fs){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download='error-log.txt';a.click();return toast('📤 로그 파일을 내려받았습니다')}
+await fs.writeFile({path:BDIR+'/error-log.txt',data:t,directory:'DOCUMENTS',encoding:'utf8',recursive:true});
+const r=await fs.writeFile({path:'error-log.txt',data:t,directory:'CACHE',encoding:'utf8'});
+toast('💾 저장됨: Documents/'+BDIR+'/error-log.txt');await SH().share({title:'웹소설 번역기 오류 로그',files:[r.uri]})}
+catch(e){if(!/cancel/i.test(e&&e.message||''))toast('⚠ 내보내기 실패: '+(e.message||e))}}
 const API='https://generativelanguage.googleapis.com/v1beta/';
 const BUILD='__BUILD__';
 const GF=['Noto Serif KR','Nanum Myeongjo','Nanum Gothic','Gowun Batang','Gowun Dodum'];
@@ -126,7 +164,7 @@ function race(url,parse){const L=[['직접(네이티브)',()=>srcNative(url)],['
 const notes=[];return new Promise((res,rej)=>{let done=false,pend=0,i=0;
 const launch=()=>{if(done||i>=L.length)return;const[n,f]=L[i++];pend++;
 Promise.race([f(),new Promise((_,j)=>setTimeout(()=>j(new Error('시간초과')),30000))])
-.then(h=>{if(isBad(h))throw new Error('차단/인증 페이지 또는 빈 응답');const o=parse(h);if(!done){done=true;res(o)}})
+.then(h=>{const ti=((/<title[^>]*>([^<]{0,60})/i.exec(h||'')||[])[1]||'').trim(),inf=` (${(h||'').length}자${ti?', 제목: '+ti:''})`;if(isBad(h))throw new Error('차단/인증 페이지 또는 빈 응답'+inf);let o;try{o=parse(h)}catch(e){throw new Error((e.message||e)+inf)}if(!done){done=true;logE('크롤링','성공: '+n,{url,글자수:o.text.length},'info');res(o)}})
 .catch(e=>{notes.push(n+': '+(e.message||e))})
 .finally(()=>{pend--;if(!done){if(i<L.length)launch();else if(!pend)rej(new Error('본문을 찾지 못했습니다. 설정에서 본문 CSS 선택자를 지정해 보세요. ['+notes.join(' / ')+']'))}});
 setTimeout(()=>{if(!done)launch()},3000)};launch()})}
@@ -149,7 +187,7 @@ let text=(o.text||'').replace(/\u00a0/g,' ').split('\n').map(l=>l.trim()).join('
 if(text.length<30)return null;
 const f=(d.querySelector('meta[property="og:title"]')?.content||d.title||'').trim();
 return{text,title:(o.title||'').trim()||f||url,work:(o.work||'').trim()||f||'제목없음',next:o.next||'',prev:o.prev||''}}catch{return null}}
-async function crawl(url){url=normUrl(url);return race(url,h=>siteParse(h,url)||extract(h,url))}
+async function crawl(url){url=normUrl(url);try{return await race(url,h=>siteParse(h,url)||extract(h,url))}catch(e){logE('크롤링 실패',e,{url,환경:isNat()?'네이티브':'웹'});e.logged=true;throw e}}
 
 /* 아직 번역 안 된 줄을 구간(chunk) 길이만큼 묶음 (줄 번호 배열 반환) */
 const grp=ep=>{const o=[];let n=0;for(let i=0;i<ep.lines.length;i++){if(ep.tr[i]!=null)continue;const l=ep.lines[i];if(o.length&&n+l.length>S.chunk)break;o.push(i);n+=l.length}return o};
@@ -176,7 +214,7 @@ const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim
 async function tChunk(text,pref,ctl,ui){let tries=0;while(true){if(ctl.stop)throw'stop';if(!models().length)throw new Error('사용할 모델이 없습니다. 설정에서 모델을 하나 이상 켜세요');const c=pick(pref);
 if(!c){const w=nextWait();if(w==null)throw new Error('사용 가능한 API 키가 없습니다. 설정에서 키를 등록/확인하세요.');const end=Date.now()+w;while(Date.now()<end){if(ui)spin(false);if(ctl.stop)throw'stop';if(ui)st(`⏳ 모든 API 사용량 제한 — ${fmtDur(end-Date.now())} 후 자동 재개${w>120000?` (RPD 초기화 ${fmtTz(end)} ${tzShort()})`:''}`);await sl(1000)}continue}
 try{if(ui){st(`번역 중… (${c.k.label} / ${MN[c.m]||c.m})`);spin(true)}const r=await call(c,text);tries=0;return r}
-catch(e){if(e==='stop')throw e;const n=Date.now(),m=e.msg||e.message||'';c.k.cool=c.k.cool||{};
+catch(e){if(e==='stop')throw e;const n=Date.now(),m=e.msg||e.message||'';logE('API',e,{모델:MN[c.m]||c.m,키:c.k.label,코드:e.code,응답:e.msg,재시도:tries},e.code==429?'info':[500,503,504].includes(e.code)||e.code==null?'warn':'error');c.k.cool=c.k.cool||{};
 if(e.code==429){const day=/PerDay|per day|daily/i.test(m),z=/limit:\s*0\b/.test(m);if(z)c.k.cool[c.m]=n+864e5;else if(day){const t=dayEnd();c.k.cool[c.m]=t;(c.k.rpd=c.k.rpd||{})[c.m]=t}else c.k.cool[c.m]=n+60000;if(ui)st(`⚠ ${c.k.label} · ${MN[c.m]||c.m} ${day?'일일(RPD)':'분당(RPM/TPM)'} 한도 → 다른 API/모델로 전환`)}
 else if(e.code==503||e.code==500||e.code==504){c.k.cool[c.m]=n+20000;if(++tries>12)throw e}
 else if(e.code==404){c.k.cool[c.m]=n+864e5}
@@ -208,7 +246,7 @@ while(true){if(ctl.stop)break;const ids=grp(ep);if(!ids.length)break;
 const body=ids.map(i=>`<p id="${i}">${xe(ep.lines[i])}</p>`).join('\n');
 const raw=await tChunk(`<main id="원문">\n${body}\n</main>\n<main id="번역">\n`,pref,ctl,ui);
 const m=parse(raw);let n=0;for(const i of ids)if(m[i]){ep.tr[i]=post(m[i]);n++}
-if(n){fails=0;await put('eps',ep);if(R.ep===ep){paint();if(!ui&&!R.busy)st('⏩ 미리 번역 진행 중 '+pct(ep)+'%')}}else if(++fails>3)throw new Error('번역 결과에서 줄 ID(<p id>)를 찾지 못했습니다. 모델을 바꿔 보세요')}
+if(n){fails=0;await put('eps',ep);if(R.ep===ep){paint();if(!ui&&!R.busy)st('⏩ 미리 번역 진행 중 '+pct(ep)+'%')}}else{logE('번역 결과','응답에서 줄 ID(<p id>)를 찾지 못함',{회차:ep.title,응답길이:raw.length,응답앞부분:raw.slice(0,300)},'warn');if(++fails>3)throw new Error('번역 결과에서 줄 ID(<p id>)를 찾지 못했습니다. 모델을 바꿔 보세요')}}
 if(ep.tr.every(x=>x!=null)&&!ep.done){ep.done=true;ep.tt=Date.now();await put('eps',ep);await autoBk()}}
 async function translate(ep,force){if(R.busy)return;
 if(INF.has(ep.id)){R.ep=ep;paint();st('⏩ 미리 번역 중인 회차입니다 — 완료되면 자동으로 표시됩니다');return}
@@ -216,7 +254,7 @@ if(force&&ep.done){ep.tr=ep.lines.map(s=>s.trim()?null:'');ep.done=false;await p
 if(ep.done){toast('이미 번역된 회차입니다');return}
 R.busy=true;R.stop=false;R.ep=ep;INF.set(ep.id,{ep,ctl:R,fg:true});try{wl=await navigator.wakeLock?.request('screen')}catch{}
 try{await core(ep,R,true);if(ep.done)st('✔ 번역 완료 · 내 서재에 저장됨');else if(R.stop)st('⏸ 일시중지됨 (이어서 시작 가능)')}
-catch(e){if(e!=='stop')st('❌ '+(e.message||e)+' — [번역 시작]으로 이어서 진행');else st('⏸ 일시중지됨')}
+catch(e){if(e!=='stop'){logE('번역 중단',e,{회차:ep.title,화:ep.num,url:ep.url,진행:ep.tr.filter(x=>x!=null).length+'/'+ep.lines.length});st('❌ '+(e.message||e)+' — [번역 시작]으로 이어서 진행 (자세한 내용: 설정 ▸ 오류 로그)')}else st('⏸ 일시중지됨')}
 INF.delete(ep.id);R.busy=false;spin(false);wl?.release?.().catch(()=>{});if(R.ep===ep)paint();if(ep.done)kickPrefetch(ep)}
 /* ---------- 다음화 미리 번역 ---------- */
 const PF={gen:0,q:[],w:0,fin:0,err:'',walking:false},pfMax=()=>Math.min(3,Math.max(1,S.keys.length));
@@ -225,16 +263,16 @@ function pfToggle(){if(!S.pf)pfStop();else if(R.ep&&R.ep.done)kickPrefetch(R.ep)
 function kickPrefetch(ep){if(!S.pf||!ep||!ep.done||!S.keys.length)return;const gen=++PF.gen;PF.q=[];PF.err='';PF.fin=0;for(const j of INF.values())if(j.bg)j.stale=true;pfWalk(ep,gen)}
 async function pfWalk(ep,gen){PF.walking=true;let cur=ep;
 try{for(let n=0;n<S.pfn;n++){if(PF.gen!=gen)return;const u=cur.next;if(!u)break;let nx;
-try{nx=await ensureEp(u,cur.wid,cur.id,1,true)}catch(e){PF.err='다음화를 가져오지 못했습니다: '+(e.message||e);break}
+try{nx=await ensureEp(u,cur.wid,cur.id,1,true)}catch(e){logOnce('미리 번역(다음화 가져오기)',e,{url:u});PF.err='다음화를 가져오지 못했습니다: '+(e.message||e);break}
 if(PF.gen!=gen)return;const j=INF.get(nx.id);
 if(j&&j.bg)j.stale=false;else if(nx.done)PF.fin++;else if(!j&&!PF.q.includes(nx.id)){PF.q.push(nx.id);pfRun()}
 cur=nx;await sl(400)}}
 finally{if(PF.gen==gen){PF.walking=false;for(const j of INF.values())if(j.bg&&j.stale)j.ctl.stop=true}}}
 function pfRun(){while(PF.w<pfMax()&&PF.q.length){PF.w++;pfWorker().finally(()=>{PF.w--;pfRun()})}}
-async function pfWorker(){while(PF.q.length){const id=PF.q.shift();let ep;try{ep=await ensureEp(id)}catch{continue}
+async function pfWorker(){while(PF.q.length){const id=PF.q.shift();let ep;try{ep=await ensureEp(id)}catch(e){logOnce('미리 번역(회차 열기)',e,{id});continue}
 if(!ep||ep.done||INF.has(ep.id))continue;const ctl={stop:false};INF.set(ep.id,{ep,ctl,bg:true,stale:false});
 try{await core(ep,ctl,false);if(ep.done){PF.fin++;if(R.ep===ep){paint();st('✔ 번역 완료 (미리 번역됨)')}}}
-catch(e){if(e!=='stop')PF.err=ep.num+'화 미리 번역 실패: '+(e.message||e)}
+catch(e){if(e!=='stop'){logE('미리 번역 실패',e,{회차:ep.title,화:ep.num,url:ep.url});PF.err=ep.num+'화 미리 번역 실패: '+(e.message||e)}}
 INF.delete(ep.id)}}
 function pfSt(){let t='';if(S.pf){const js=[...INF.values()].filter(j=>j.bg).map(j=>j.ep.num+'화 '+pct(j.ep)+'%'),q=PF.q.length;
 if(js.length||q)t='⏩ 미리 번역 중: '+js.join(', ')+(q?' · 대기 '+q+'개':'')+(PF.fin?' · 준비됨 '+PF.fin:'');else if(PF.walking)t='⏩ 다음화 확인 중…';else if(PF.fin)t='⏩ 미리 번역 완료 (다음 '+PF.fin+'화 준비됨)';
@@ -261,10 +299,10 @@ R.ep=ep;if(from)scrollTo(0,0);$('#url').value=url;const w=(await all('works')).f
 const inf=INF.has(ep.id);st(ep.done?'✔ 저장된 번역본 (API 사용 안 함)':inf?'⏩ 미리 번역 중인 회차입니다 — 완료되면 자동으로 표시됩니다':'');
 if(auto&&!inf&&(force||!ep.done))translate(ep,force);if(ep.done)kickPrefetch(ep);return ep}
 async function start(){const u=$('#url').value.trim();if(!u)return toast('링크를 입력하세요');if(!S.keys.length)return toast('설정에서 API 키를 먼저 등록하세요');
-try{if(R.ep&&R.ep.id==nu(u)){translate(R.ep,true)}else await openUrl(u,null,true,null,0,true)}catch(e){st('❌ '+e.message)}}
+try{if(R.ep&&R.ep.id==nu(u)){translate(R.ep,true)}else await openUrl(u,null,true,null,0,true)}catch(e){logOnce('회차 열기',e,{url:u});st('❌ '+e.message+' (설정 ▸ 오류 로그)')}}
 async function nav(d){const e=R.ep;if(!e)return toast('먼저 회차를 여세요');const u=d>0?e.next:e.prev;if(!u)return toast('연결된 링크가 없습니다');if(!S.keys.length&&!(await get('eps',nu(u))))return toast('설정에서 API 키를 등록하세요');
-try{await openUrl(u,e.wid,true,e.id,d)}catch(x){st('❌ '+x.message)}}
-async function openEp(u){go('read');await sl(50);try{await openUrl(u,null,false)}catch(e){st('❌ '+e.message)}}
+try{await openUrl(u,e.wid,true,e.id,d)}catch(x){logOnce('회차 열기',x,{url:u});st('❌ '+x.message+' (설정 ▸ 오류 로그)')}}
+async function openEp(u){go('read');await sl(50);try{await openUrl(u,null,false)}catch(e){logOnce('회차 열기',e,{url:u});st('❌ '+e.message+' (설정 ▸ 오류 로그)')}}
 /* ---------- 번역 수정 ---------- */
 let ls='';document.addEventListener('selectionchange',()=>{const s=getSelection(),t=s.toString().trim();if(t&&s.anchorNode&&$('#txt').contains(s.anchorNode)){ls=t;$('#fab').style.display='block'}else setTimeout(()=>{if(!getSelection().toString().trim()&&$('#md').style.display!='flex')$('#fab').style.display='none'},400)});
 const oe=()=>{$('#e1').value=ls;$('#e2').value='';$('#e3').value='';$('#md').style.display='flex'};
@@ -334,7 +372,12 @@ ${S.theme=='custom'?`<div class=bar><label>배경<input type=color value="${S.cb
 <label>자동 백업 간격 (번역 완료 N회마다)<input type=number min=1 value=${S.abn} onchange="sv2('abn',Math.max(1,+this.value||3))"></label>
 <label><input type=checkbox style="width:auto" ${S.abq?'checked':''} onchange="sv2('abq',this.checked)"> 자동 백업 알림 끄기 (조용히 백업)</label>
 <label><input type=checkbox style="width:auto" ${S.abk?'checked':''} onchange="sv2('abk',this.checked)"> 백업에 API 키 포함</label>
-<h4>⚙️ 기타</h4><label>번역 구간 길이(글자) <input type=number value=${S.chunk} onchange="sv2('chunk',Math.max(500,+this.value))"></label><label>본문 CSS 선택자 (자동 인식 실패 시)<input value="${esc(S.sel)}" placeholder="예: #novel_content" onchange="sv2('sel',this.value)"></label><p class=mu><small>앱 빌드: v1.0.${BUILD}</small></p>`;rKeys();rRpd()}
+<h4>🪵 오류 로그 <small id=lgc></small></h4><small>크롤링·번역 오류가 자동으로 기록됩니다 (API 키는 가려짐). 오류가 나면 [📋 로그 복사]를 눌러 Claude에게 붙여넣고 물어보세요.</small>
+<label><input type=checkbox style="width:auto" ${S.lg!==false?'checked':''} onchange="sv2('lg',this.checked)"> 오류 로그 기록</label>
+<label><input type=checkbox style="width:auto" ${S.lgv?'checked':''} onchange="sv2('lgv',this.checked)"> 상세 로그 (크롤링 성공 경로·한도 초과 전환까지 기록)</label>
+<div class=bar><button class=p onclick="lgCopy()">📋 로그 복사</button><button onclick="lgShare()">📤 내보내기(파일·공유)</button></div>
+<div class=bar><button id=lgb onclick="lgToggle()">${LGO?'🙈 로그 닫기':'👁 로그 보기'}</button><button class=dg onclick="lgClear()">🗑 삭제</button></div><div id=lgv></div>
+<h4>⚙️ 기타</h4><label>번역 구간 길이(글자) <input type=number value=${S.chunk} onchange="sv2('chunk',Math.max(500,+this.value))"></label><label>본문 CSS 선택자 (자동 인식 실패 시)<input value="${esc(S.sel)}" placeholder="예: #novel_content" onchange="sv2('sel',this.value)"></label><p class=mu><small>앱 빌드: v1.0.${BUILD}</small></p>`;rKeys();rRpd();lgRefresh()}
 
 /* ---------- 백업 / 복원 ---------- */
 const BDIR='NovelTranslator',isNat=()=>!!window.Capacitor?.isNativePlatform?.(),plug=n=>{const C=window.Capacitor;if(!C||!C.isNativePlatform?.())return null;if(C.Plugins&&C.Plugins[n])return C.Plugins[n];if(typeof C.registerPlugin=='function')return C.registerPlugin(n);if(typeof C.nativePromise=='function')return new Proxy({},{get:(_,m)=>m=='then'?undefined:o=>C.nativePromise(n,m,o||{})});return null},FS=()=>plug('Filesystem'),SH=()=>plug('Share');
@@ -357,14 +400,14 @@ async function applyBackup(t){const o=JSON.parse(t);if(o.app!='novel-translator'
 for(const w of o.works||[])await put('works',w);for(const e of o.eps||[])await put('eps',e);
 const keep=S.keys;Object.assign(S,o.S);if(!S.keys||!S.keys.length)S.keys=keep;sv()}
 const reloadSoon=()=>setTimeout(()=>location.reload(),1200);
-async function manBk(share){try{const n=await saveBackup(share);toast(isNat()?'💾 백업 완료: Documents/'+BDIR+'/'+n:'💾 백업 파일을 내려받았습니다')}catch(e){toast('⚠ 백업 실패: '+(e.message||e))}}
+async function manBk(share){try{const n=await saveBackup(share);toast(isNat()?'💾 백업 완료: Documents/'+BDIR+'/'+n:'💾 백업 파일을 내려받았습니다')}catch(e){logE('백업',e);toast('⚠ 백업 실패: '+(e.message||e))}}
 async function restoreFolder(){const t=await findBackup();if(!t)return toast('폴더에서 읽을 수 있는 백업이 없습니다. [백업 파일에서 복원]을 이용하세요');
 if(!confirm('폴더의 최신 백업을 불러옵니다.\n(같은 회차는 백업 내용으로 덮어씁니다)'))return;try{await applyBackup(t);toast('✔ 복원 완료, 앱을 다시 불러옵니다');reloadSoon()}catch(e){toast('⚠ 복원 실패: '+e.message)}}
 const pickBackup=()=>$('#bf').click();
 async function onPick(inp){const f=inp.files[0];if(!f)return;let t;try{t=await f.text()}catch(e){try{t=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsText(f)})}catch(e2){inp.value='';return toast('⚠ 선택한 파일을 읽지 못했습니다. [폴더 최신 백업 복원]을 이용해 보세요')}}
 inp.value='';if(!confirm('선택한 백업을 불러옵니다.\n(같은 회차는 백업 내용으로 덮어씁니다)'))return;try{await applyBackup(t);$('#rb').style.display='none';toast('✔ 복원 완료, 앱을 다시 불러옵니다');reloadSoon()}catch(e){toast('⚠ 복원 실패: '+e.message)}}
 async function autoBk(){if(!S.ab||!FS())return;S.bc=(S.bc||0)+1;sv();if(S.bc<(S.abn||3))return;S.bc=0;sv();
-try{await saveBackup(false);if(!S.abq)toast('💾 자동 백업 완료')}catch(e){if(!S.abq)toast('⚠ 자동 백업 실패: '+(e.message||e))}}
+try{await saveBackup(false);if(!S.abq)toast('💾 자동 백업 완료')}catch(e){logE('자동 백업',e);if(!S.abq)toast('⚠ 자동 백업 실패: '+(e.message||e))}}
 async function firstRun(){if(localStorage.rc||!FS())return;localStorage.rc=1;const ws=await all('works');if(ws.length||S.keys.length)return;
 const t=await findBackup();if(t){try{await applyBackup(t);toast('✔ 백업에서 자동 복원했습니다');reloadSoon();return}catch{}}$('#rb').style.display='flex'}
 idb().then(async()=>{applyTheme();showV(location.hash.slice(1)||'read');await firstRun()});
