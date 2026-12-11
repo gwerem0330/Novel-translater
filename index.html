@@ -624,7 +624,7 @@ ${S.gl.map((g,i)=>`<div class="row"><span>${esc(g.from)} → <b>${esc(g.to)}</b>
 <button class="p" onclick="if($('#g1').value.trim()&&$('#g2').value.trim()){S.gl.push({from:$('#g1').value.trim(),to:$('#g2').value.trim(),src:$('#g3').value.trim()});sv();rSet()}else toast('잘못된 표현과 올바른 표현을 입력하세요')">용어 추가</button>
 </section>`;
 }else if(S.setTab=='theme'){
-const T=[['light','라이트'],['dark','다크'],['sepia','세피아'],['black','블랙'],['custom','사용자 지정'],['green','그린']];
+const T=[['light','라이트'],['dark','다크'],['sepia','세피아'],['black','블랙'],['green','그린'],['custom','사용자 지정']];
 panel=`<section class="settings-card">
 <div class="section-head"><h3>화면 테마</h3><p>번역 화면과 설정 화면에 적용할 색상 테마를 선택합니다.</p></div>
 <div class="bar theme-options">${T.map(t=>`<button class="${S.theme==t[0]?'on':''}" onclick="sv2('theme','${t[0]}',1)">${t[1]}</button>`).join('')}</div>
