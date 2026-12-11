@@ -97,13 +97,59 @@ else if(jb)text=jb;else throw new Error('본문 영역 없음');
 text=text.replace(/\u00a0/g,' ').split('\n').map(l=>l.trim()).join('\n').replace(/\n{3,}/g,'\n\n').trim();
 if(text.length<30)throw new Error('본문이 너무 짧음');
 return{text,title:ct,work:wg,next,prev}}
-async function crawl(url){const src=[async()=>{const r=await fetch(url),t=await r.text();if(!r.ok&&t.length<3000)throw new Error('HTTP '+r.status);return t},
-async()=>(await fetch('https://api.allorigins.win/raw?url='+encodeURIComponent(url))).text(),
-async()=>(await fetch('https://corsproxy.io/?'+encodeURIComponent(url))).text(),
-async()=>(await fetch('https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(url))).text()],nm=['직접','프록시1','프록시2','프록시3'],notes=[];
-for(let i=0;i<src.length;i++){let html;try{html=await src[i]()}catch(e){notes.push(nm[i]+': '+(e.message||e));continue}
-try{return extract(html,url)}catch(e){notes.push(nm[i]+': '+e.message+' ('+html.length+'자)')}}
-throw new Error('본문을 찾지 못했습니다. 설정에서 본문 CSS 선택자를 지정해 보세요. ['+notes.join(' / ')+']')}
+/* ---------- 크롤링: 받아오기(네이티브 우선 + 시차 경주) ---------- */
+const UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const u8=b=>{const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
+/* 인코딩 자동 판별: 응답 헤더 charset → <meta charset> → UTF-8 (Shift_JIS/GBK/EUC-KR 사이트 깨짐 방지) */
+const decHtml=(buf,ct)=>{let cs=(/charset=["']?([^"';\s]+)/i.exec(ct||'')||[])[1];
+if(!cs){const hd=new TextDecoder('latin1').decode(buf.subarray(0,4096));cs=(/<meta[^>]+charset=["']?([^"'>\s\/]+)/i.exec(hd)||[])[1]}
+try{return new TextDecoder(cs||'utf-8').decode(buf)}catch{return new TextDecoder('utf-8').decode(buf)}};
+const cookieFor=url=>/(^|\.)syosetu\.com$/.test(new URL(url).hostname)?'over18=yes':'';
+const reqHdr=url=>{const h={'User-Agent':UA,'Accept':'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8','Accept-Language':'ja,ko;q=0.9,en;q=0.8,zh;q=0.7'},c=cookieFor(url);if(c)h.Cookie=c;return h};
+/* 차단/성인인증/빈 페이지 감지 → 실패로 보고 다음 경로 시도 */
+const BADRE=/<title>\s*Just a moment\.\.\.\s*<\/title>|cf-browser-verification|id="challenge-form"|\/cdn-cgi\/challenge-platform|>全年齢対象サイト\(小説家になろう\)をご利用ください。<|>あなたは18歳以上ですか？</i;
+const isBad=h=>!h||h.length<200||BADRE.test(h)&&h.length<80000;
+const normUrl=u=>u.replace(/^(https?:\/\/)(?:noc|nl)\.syosetu\.com/i,'$1novel18.syosetu.com');
+/* 네이티브(Capacitor HTTP): CORS 없음 + UA/쿠키 지정 가능 + 바이트로 받아 직접 디코딩 */
+async function srcNative(url){const H=plug('CapacitorHttp');if(!H||!H.request)throw new Error('네이티브 HTTP 없음');
+const r=await H.request({url,method:'GET',headers:reqHdr(url),responseType:'arraybuffer',connectTimeout:15000,readTimeout:30000});
+if(r.status>=400)throw new Error('HTTP '+r.status);
+const ct=Object.entries(r.headers||{}).find(([k])=>k.toLowerCase()=='content-type')?.[1];
+if(typeof r.data!='string')return decHtml(new Uint8Array(r.data),ct);
+try{return decHtml(u8(r.data),ct)}catch{return r.data}}
+async function srcFetch(url,pre='',enc=false){const r=await fetch(pre+(enc?encodeURIComponent(url):url));
+if(r.status>=400)throw new Error('HTTP '+r.status);
+return decHtml(new Uint8Array(await r.arrayBuffer()),r.headers.get('content-type'))}
+/* 경로를 3초 간격으로 차례로 출발시키고, 본문 파싱까지 성공한 첫 결과를 채택 */
+function race(url,parse){const L=[['직접(네이티브)',()=>srcNative(url)],['직접',()=>srcFetch(url)],
+['프록시1',()=>srcFetch(url,'https://api.allorigins.win/raw?url=',1)],['프록시2',()=>srcFetch(url,'https://corsproxy.io/?',1)],['프록시3',()=>srcFetch(url,'https://api.codetabs.com/v1/proxy?quest=',1)]].slice(isNat()?0:1);
+const notes=[];return new Promise((res,rej)=>{let done=false,pend=0,i=0;
+const launch=()=>{if(done||i>=L.length)return;const[n,f]=L[i++];pend++;
+Promise.race([f(),new Promise((_,j)=>setTimeout(()=>j(new Error('시간초과')),30000))])
+.then(h=>{if(isBad(h))throw new Error('차단/인증 페이지 또는 빈 응답');const o=parse(h);if(!done){done=true;res(o)}})
+.catch(e=>{notes.push(n+': '+(e.message||e))})
+.finally(()=>{pend--;if(!done){if(i<L.length)launch();else if(!pend)rej(new Error('본문을 찾지 못했습니다. 설정에서 본문 CSS 선택자를 지정해 보세요. ['+notes.join(' / ')+']'))}});
+setTimeout(()=>{if(!done)launch()},3000)};launch()})}
+/* ---------- 사이트별 전용 파서 (실패하면 null → 범용 extract로 폴백) ---------- */
+const pTxt=el=>{if(!el)return'';const c=el.cloneNode(true);c.querySelectorAll('rt,rp').forEach(e=>e.remove());c.querySelectorAll('br').forEach(b=>b.replaceWith('\n'));
+return[...c.children].some(n=>n.nodeName=='P')?[...c.children].map(n=>n.textContent).join('\n'):c.textContent};
+const SITES=[
+{re:/^https?:\/\/(?:ncode|novel18)\.syosetu\.com\//i,fn:(d,url)=>{const q=s=>d.querySelector(s),h=s=>abs(q(s)?.getAttribute('href'),url);
+const text=[...d.querySelectorAll('.p-novel__text')].map(pTxt).filter(t=>t.trim()).join('\n\n');
+return{text,work:q("div.c-announce > a[href^='/n']")?.textContent,title:q('h1.p-novel__title')?.textContent||q('.p-novel__subtitle-episode')?.textContent,next:h('.c-pager__item--next'),prev:h('.c-pager__item--before')}}},
+{re:/^https?:\/\/kakuyomu\.jp\//i,fn:(d,url)=>{const q=s=>d.querySelector(s),h=s=>abs(q(s)?.getAttribute('href'),url);
+return{text:pTxt(q('.widget-episodeBody')),work:q('#worksEpisodesEpisodeHeader-workInfo h1 span[itemprop=name]')?.textContent,title:q('#worksEpisodesEpisodeHeader-workInfo h2 span[itemprop=name]')?.textContent,next:h('#contentMain-readNextEpisode'),prev:h('#contentMain-readPreviousEpisode')}}},
+{re:/^https?:\/\/syosetu\.org\//i,fn:(d,url)=>{const q=s=>d.querySelector(s),h=s=>abs(q(s)?.getAttribute('href'),url);
+d.querySelectorAll('.webfont_subset').forEach(e=>{if(e.className.includes('f-u58'))e.remove()});
+const text=['#maegaki','#honbun','#atogaki'].map(s=>pTxt(q(s))).filter(t=>t.trim()).join('\n\n');
+return{text,work:q("a[href='./']")?.textContent,title:q("#maind>div>span[style='font-size:120%'],#ss>#entry_box>h2")?.textContent,next:h('.next_page_link'),prev:h(".novelnavi a:not(.next_page_link):not([href='./'])")}}}];
+function siteParse(html,url){const s=SITES.find(x=>x.re.test(url));if(!s)return null;
+try{const d=new DOMParser().parseFromString(html,'text/html'),o=s.fn(d,url);
+let text=(o.text||'').replace(/\u00a0/g,' ').split('\n').map(l=>l.trim()).join('\n').replace(/\n{3,}/g,'\n\n').trim();
+if(text.length<30)return null;
+const f=(d.querySelector('meta[property="og:title"]')?.content||d.title||'').trim();
+return{text,title:(o.title||'').trim()||f||url,work:(o.work||'').trim()||f||'제목없음',next:o.next||'',prev:o.prev||''}}catch{return null}}
+async function crawl(url){url=normUrl(url);return race(url,h=>siteParse(h,url)||extract(h,url))}
 
 /* 아직 번역 안 된 줄을 구간(chunk) 길이만큼 묶음 (줄 번호 배열 반환) */
 const grp=ep=>{const o=[];let n=0;for(let i=0;i<ep.lines.length;i++){if(ep.tr[i]!=null)continue;const l=ep.lines[i];if(o.length&&n+l.length>S.chunk)break;o.push(i);n+=l.length}return o};
