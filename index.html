@@ -71,23 +71,40 @@ let cur='read';function showV(v){cur=v;['read','lib','set'].forEach(x=>$('#'+x).
 const go=v=>{location.hash=v};onhashchange=()=>showV(location.hash.slice(1)||'read');
 /* ---------- 크롤링 ---------- */
 const abs=(h,b)=>{try{if(!h||/^(javascript|#)/.test(h))return'';return new URL(h,b).href.split('#')[0]}catch{return''}};
-const KS=['.p-novel__body','#novel_honbun','.widget-episodeBody','#novel_drawing','.novel-content','#novel-content','.chapter-content','#chapter-content','#chapter-body','.view-content','.read-content','#bo_v_con','.article-body','article'];
+const KS=['.cha-words','.cha-content','.j_chapter_content','[class*=cha-words]','[class*=chapter_content]','[class*=chapterContent]','.p-novel__body','#novel_honbun','.widget-episodeBody','#novel_drawing','.novel-content','#novel-content','.chapter-content','#chapter-content','#chapter-body','.view-content','.read-content','#bo_v_con','.article-body','article'];
 const NS=['a[rel=next]','.c-pager__item--next a','#contentMain-readNextEpisode','a.next','.next a','.btn_next','#next','#btnNext'],PS=['a[rel=prev]','.c-pager__item--before a','a.prev','.prev a','.btn_prev','#prev','#btnPrev'];
 const NR=/^(다음|다음\s?화|다음\s?회|다음글|次へ|次の話|次話|next|next chapter|›|»|>)/i,PR=/^(이전|이전\s?화|이전\s?회|이전글|前へ|前の話|前話|prev|previous|‹|«|<)/i,CH=/\d+\s*[화話회장편]|第\s*\d+|chapter|ch\.|#\s*\d+|프롤로그|エピローグ|プロローグ/i;
 const bump=(u,n)=>/\d/.test(u)?u.replace(/(\d+)(?!.*\d)/,m=>+m+n<1?m:String(+m+n)):'';
-async function crawl(url){let html;try{html=await(await fetch(url)).text()}catch(e){try{html=await(await fetch('https://api.allorigins.win/raw?url='+encodeURIComponent(url))).text()}catch(e2){throw new Error('페이지를 불러오지 못했습니다: '+e.message)}}
-const d=new DOMParser().parseFromString(html,'text/html');
+const htmlToText=s=>{if(!/<[a-z][\s\S]*>/i.test(s))return s;return new DOMParser().parseFromString(s.replace(/<\/p>|<br\s*\/?>/gi,'\n'),'text/html').body.textContent};
+function jsonBody(d){const out=[];const walk=o=>{if(!o||typeof o!='object')return;
+if(Array.isArray(o)){if(o.length>3&&o.every(x=>x&&typeof x=='object'&&typeof x.content=='string'))out.push(o.map(x=>htmlToText(x.content)).join('\n'));else if(o.length>5&&o.every(x=>typeof x=='string'))out.push(o.join('\n'))}
+for(const k in o){const v=o[k];if(typeof v=='string'){if(v.length>400&&/content|text|body|chapter/i.test(k))out.push(htmlToText(v))}else walk(v)}};
+d.querySelectorAll('script[type="application/json"],script#__NEXT_DATA__').forEach(s=>{try{walk(JSON.parse(s.textContent))}catch{}});
+out.sort((a,b)=>b.length-a.length);return out[0]&&out[0].length>300?out[0]:''}
+function extract(html,url){const d=new DOMParser().parseFromString(html,'text/html');
 const lk=(ss,re)=>{for(const s of ss){const a=d.querySelector(s),u=a&&abs(a.getAttribute('href'),url);if(u&&u!=url)return u}for(const a of d.querySelectorAll('a[href]')){const t=a.textContent.trim();if(t.length<14&&re.test(t)){const u=abs(a.getAttribute('href'),url);if(u&&u!=url)return u}}return''};
-let next=lk(NS,NR),prev=lk(PS,PR);if(!next)next=bump(url,1);if(!prev)prev=bump(url,-1);
+let next=lk(NS,NR),prev=lk(PS,PR);if(!/webnovel\.com/.test(url)){if(!next)next=bump(url,1);if(!prev)prev=bump(url,-1)}
 const full=(d.querySelector('meta[property="og:title"]')?.content||d.title||'').trim(),parts=full.split(/\s*[|｜\-–—·:]\s*/).filter(Boolean);
-const ct=parts.find(p=>CH.test(p))||parts[0]||full||url,wg=parts.find(p=>!CH.test(p))||parts[0]||'제목없음';
+let ct=parts.find(p=>CH.test(p))||parts[0]||full||url,wg=parts.find(p=>!CH.test(p))||parts[0]||'제목없음';
+const wm=/^(.*?)\s+[-–—|]\s+(.+?)\s+[-–—|]\s+Web ?novel/i.exec(full);if(/webnovel\.com/.test(url)&&wm){ct=wm[1].trim();wg=wm[2].trim()}
+const jb=jsonBody(d);
 d.querySelectorAll('script,style,noscript,img,picture,svg,iframe,video,audio,nav,footer,form,button,select,rt,rp').forEach(e=>e.remove());
 let el=null;for(const s of [S.sel,...KS].filter(Boolean)){try{el=d.querySelector(s)}catch{el=null}if(el&&el.textContent.trim().length>100)break;el=null}
-if(!el){let bs=0;d.querySelectorAll('article,main,section,div,td').forEach(e=>{let s=0;e.childNodes.forEach(n=>{if(n.nodeType==3)s+=n.textContent.trim().length;else if(/^(P|SPAN|DIV|FONT|B|I)$/.test(n.nodeName)&&!n.querySelector('div,p,a'))s+=n.textContent.trim().length});if(s>bs){bs=s;el=e}});if(bs<80)el=null}
-if(!el)throw new Error('본문을 찾지 못했습니다. 설정에서 본문 CSS 선택자를 지정해 보세요.');
-el.querySelectorAll('br').forEach(b=>b.replaceWith('\n'));el.querySelectorAll('p,div,li,h1,h2,h3,h4,h5,h6').forEach(p=>p.append('\n'));
-const text=el.textContent.replace(/\u00a0/g,' ').split('\n').map(l=>l.trim()).join('\n').replace(/\n{3,}/g,'\n\n').trim();
+if(!el){let bs=0;d.querySelectorAll('article,main,section,div,td').forEach(e=>{let s=0;e.childNodes.forEach(n=>{if(n.nodeType==3)s+=n.textContent.trim().length;else if(n.nodeName=='P')s+=n.textContent.trim().length;else if(/^(SPAN|DIV|FONT|B|I)$/.test(n.nodeName)&&!n.querySelector('div,p'))s+=n.textContent.trim().length});if(s>bs){bs=s;el=e}});if(bs<80)el=null}
+let text;
+if(el){el.querySelectorAll('br').forEach(b=>b.replaceWith('\n'));el.querySelectorAll('p,div,li,h1,h2,h3,h4,h5,h6').forEach(p=>p.append('\n'));text=el.textContent}
+else if(jb)text=jb;else throw new Error('본문 영역 없음');
+text=text.replace(/\u00a0/g,' ').split('\n').map(l=>l.trim()).join('\n').replace(/\n{3,}/g,'\n\n').trim();
+if(text.length<30)throw new Error('본문이 너무 짧음');
 return{text,title:ct,work:wg,next,prev}}
+async function crawl(url){const src=[async()=>{const r=await fetch(url),t=await r.text();if(!r.ok&&t.length<3000)throw new Error('HTTP '+r.status);return t},
+async()=>(await fetch('https://api.allorigins.win/raw?url='+encodeURIComponent(url))).text(),
+async()=>(await fetch('https://corsproxy.io/?'+encodeURIComponent(url))).text(),
+async()=>(await fetch('https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(url))).text()],nm=['직접','프록시1','프록시2','프록시3'],notes=[];
+for(let i=0;i<src.length;i++){let html;try{html=await src[i]()}catch(e){notes.push(nm[i]+': '+(e.message||e));continue}
+try{return extract(html,url)}catch(e){notes.push(nm[i]+': '+e.message+' ('+html.length+'자)')}}
+throw new Error('본문을 찾지 못했습니다. 설정에서 본문 CSS 선택자를 지정해 보세요. ['+notes.join(' / ')+']')}
+
 /* 아직 번역 안 된 줄을 구간(chunk) 길이만큼 묶음 (줄 번호 배열 반환) */
 const grp=ep=>{const o=[];let n=0;for(let i=0;i<ep.lines.length;i++){if(ep.tr[i]!=null)continue;const l=ep.lines[i];if(o.length&&n+l.length>S.chunk)break;o.push(i);n+=l.length}return o};
 const xe=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
