@@ -19,6 +19,10 @@ jobs:
           sed -i "s/__BUILD__/${{ github.run_number }}/" www/index.html
       - run: npm install
       - run: npx cap add android
+      - name: App icon
+        run: |
+          python3 -c "import PIL" 2>/dev/null || pip install --break-system-packages pillow
+          python3 make_icons.py icon.png android/app/src/main/res
       - name: Patch AndroidManifest
         run: |
           M=android/app/src/main/AndroidManifest.xml
