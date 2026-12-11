@@ -15,10 +15,21 @@ jobs:
       - uses: actions/setup-java@v5
         with: {distribution: temurin, java-version: 17}
       - run: |
-          mkdir -p www && cp index.html www/
+          mkdir -p www && cp index.html webfetch-bridge.js www/
           sed -i "s/__BUILD__/${{ github.run_number }}/" www/index.html
+          # WebView 크롤링 브릿지를 index.html 맨 끝(기존 스크립트 뒤)에 연결
+          test "$(grep -c '</body>' www/index.html)" = "1"
+          sed -i 's#</body>#<script src="webfetch-bridge.js"></script></body>#' www/index.html
+          grep -c 'webfetch-bridge.js' www/index.html
       - run: npm install
       - run: npx cap add android
+      - name: Add WebFetch native plugin
+        run: |
+          D=android/app/src/main/java/com/novel/translator
+          mkdir -p $D
+          cp native/WebFetchPlugin.java native/MainActivity.java $D/
+          grep -n registerPlugin $D/MainActivity.java
+          ls -l $D
       - name: App icon
         run: |
           python3 -c "import PIL" 2>/dev/null || pip install --break-system-packages pillow
