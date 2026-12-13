@@ -429,18 +429,33 @@ async function call(c,text){const r=await fetch(`${API}models/${c.m}:generateCon
 let j={};try{j=await r.json()}catch{}
 if(!r.ok){const e=new Error(j.error?.message||'HTTP '+r.status);e.code=r.status;e.msg=JSON.stringify(j.error||'');throw e}
 const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();if(!t){const e=new Error('빈 응답: '+(j.promptFeedback?.blockReason||j.candidates?.[0]?.finishReason||'?'));e.code='empty';throw e}return t}
-async function tChunk(text,pref,ctl,ui){let tries=0;while(true){if(ctl.stop)throw'stop';if(!models().length)throw new Error('사용할 모델이 없습니다. 설정에서 모델을 하나 이상 켜세요');const c=pick(pref);
+/* 호출 재시도 정책 (본 번역·미리 번역 공통)
+   - 실패하면 RETRY_MS(3초) 기다렸다가 다시 호출
+   - 같은 키·모델로 RETRY_MAX(5)회 연속 실패하면 그 모델을 잠시 쉬게 하고 다음 모델로 전환
+   - 한 API 키의 모델이 모두 쉬는 중이면 pick()이 다음 API 키로 넘어감 */
+const RETRY_MS=3000,RETRY_MAX=5;
+async function waitMs(ms,ctl){const end=Date.now()+ms;while(Date.now()<end){if(ctl.stop)throw'stop';await sl(Math.min(250,end-Date.now()))}}
+async function tChunk(text,pref,ctl,ui){const fc={};let sw=0;while(true){if(ctl.stop)throw'stop';if(!models().length)throw new Error('사용할 모델이 없습니다. 설정에서 모델을 하나 이상 켜세요');const c=pick(pref);
 if(!c){const w=nextWait();if(w==null)throw new Error('사용 가능한 API 키가 없습니다. 설정에서 키를 등록/확인하세요.');const end=Date.now()+w;while(Date.now()<end){if(ui)spin(false);if(ctl.stop)throw'stop';if(ui)st(`⏳ 모든 API 사용량 제한 — ${fmtDur(end-Date.now())} 후 자동 재개${w>120000?` (RPD 초기화 ${fmtTz(end)} ${tzShort()})`:''}`);await sl(1000)}continue}
-try{if(ui){st(`번역 중… (${c.k.label} / ${MN[c.m]||c.m})`);spin(true)}const r=await call(c,text);tries=0;return r}
-catch(e){if(e==='stop')throw e;const n=Date.now(),m=e.msg||e.message||'';logE('API',e,{모델:MN[c.m]||c.m,키:c.k.label,코드:e.code,응답:e.msg,재시도:tries},e.code==429?'info':[500,503,504].includes(e.code)||e.code==null?'warn':'error');c.k.cool=c.k.cool||{};
-if(e.code==429){const day=/PerDay|per day|daily/i.test(m),z=/limit:\s*0\b/.test(m);if(z)c.k.cool[c.m]=n+864e5;else if(day){const t=dayEnd();c.k.cool[c.m]=t;(c.k.rpd=c.k.rpd||{})[c.m]=t}else c.k.cool[c.m]=n+60000;if(ui)st(`⚠ ${c.k.label} · ${MN[c.m]||c.m} ${day?'일일(RPD)':'분당(RPM/TPM)'} 한도 → 다른 API/모델로 전환`)}
-else if(e.code==503||e.code==500||e.code==504){c.k.cool[c.m]=n+20000;if(++tries>12)throw e}
-else if(e.code==404){c.k.cool[c.m]=n+864e5}
+const id=c.k.key+'|'+c.m,nm=`${c.k.label} / ${MN[c.m]||c.m}`;
+try{if(ui){st(`번역 중… (${nm})${fc[id]?` · 재시도 ${fc[id]+1}/${RETRY_MAX}`:''}`);spin(true)}return await call(c,text)}
+catch(e){if(e==='stop')throw e;const n=Date.now(),m=e.msg||e.message||'';logE('API',e,{모델:MN[c.m]||c.m,키:c.k.label,코드:e.code,응답:e.msg,재시도:fc[id]||0},e.code==429?'info':[500,503,504].includes(e.code)||e.code==null?'warn':'error');c.k.cool=c.k.cool||{};
+let retry=false,cd=20000;
+if(e.code==429){const day=/PerDay|per day|daily/i.test(m),z=/limit:\s*0\b/.test(m);
+if(z)c.k.cool[c.m]=n+864e5;else if(day){const t=dayEnd();c.k.cool[c.m]=t;(c.k.rpd=c.k.rpd||{})[c.m]=t}else{retry=true;cd=60000}
+if(!retry&&ui)st(`⚠ ${c.k.label} · ${MN[c.m]||c.m} ${day?'일일(RPD)':'사용량'} 한도 → 다른 API/모델로 전환`)}
+else if(e.code==503||e.code==500||e.code==504)retry=true;
+else if(e.code==404)c.k.cool[c.m]=n+864e5;
 else if(e.code==400&&/API key|expired/i.test(m)||e.code==401||e.code==403&&/API key|leaked/i.test(m)){c.k.off=8e15;c.k.err=e.message}
-else if(e.code==403){c.k.cool[c.m]=n+864e5}
-else if(e.code=='empty'||e.code==400){if(++tries>4)throw e}
-else{if(++tries>10)throw new Error('네트워크 오류: '+e.message);if(ui)st('네트워크 오류, 재시도…');await sl(3000)}
-sv()}}}
+else if(e.code==403)c.k.cool[c.m]=n+864e5;
+else retry=true;
+if(retry){const f=fc[id]=(fc[id]||0)+1;
+if(f>=RETRY_MAX){fc[id]=0;c.k.cool[c.m]=n+cd;
+if(e.code!=429&&++sw>S.keys.length*models().length*2){sv();throw e.code==null?new Error('네트워크 오류: '+e.message):e}
+if(ui)st(`⚠ ${nm} ${RETRY_MAX}회 연속 실패 → 다른 모델/API로 전환합니다`)}
+else if(ui)st(`⚠ ${nm} 실패 (${f}/${RETRY_MAX}) — ${RETRY_MS/1000}초 후 재시도`);
+sv();await waitMs(RETRY_MS,ctl)}
+else sv()}}}
 const st=t=>document.querySelectorAll('.stt').forEach(e=>e.textContent=t),spin=on=>document.querySelectorAll('.spin').forEach(e=>e.style.display=on?'inline-block':'none');
 /* ---------- 화면 출력 (줄 단위, 원문 줄바꿈 유지) ---------- */
 const OPEN=new Set();
