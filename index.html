@@ -195,6 +195,8 @@ h4{font-size:calc(14px * var(--ui-scale,1))}
 .settings-category .category-copy strong{font-size:calc(15px * var(--ui-scale,1))}
 .settings-category .category-copy small{font-size:calc(12px * var(--ui-scale,1))}
 #toast{font-size:calc(13px * var(--ui-scale,1))}
+#ovn{display:none;margin:0 0 18px;padding:14px 16px;border:1px solid var(--danger);border-radius:12px;background:color-mix(in srgb,var(--danger) 10%,var(--surface));color:var(--fg);font-size:calc(14px * var(--ui-scale,1));font-weight:650;cursor:pointer;box-shadow:var(--shadow)}
+#ovn small{display:block;margin-top:4px;font-weight:400;color:var(--muted)}
 </style></head><body>
 <header class="app-header">
   <a class="header-brand" href="#read" onclick="go('read');return false" aria-label="괴렘 번역기 홈">
@@ -216,6 +218,7 @@ h4{font-size:calc(14px * var(--ui-scale,1))}
     <h1>읽고 싶은 이야기를 번역하세요.</h1>
     <p>원문 링크와 작품명을 입력하면 번역을 시작합니다. 번역본은 자동으로 내 서재에 저장됩니다.</p>
   </section>
+  <div id="ovn" role="alert" onclick="hideOv()">⚠ 구글 AI 서버 과부화로 인해 현재 번역할수 없습니다. 잠시 후 다시 시도해주세요.<small>클릭하면 닫힙니다 · 정상 응답이 올 때까지 1분마다 자동으로 다시 시도합니다</small></div>
   <section class="reader-card">
     <div class="input-grid">
       <label class="field"><span>원문 링크</span><input id="url" type="url" placeholder="웹소설 회차 URL을 붙여넣으세요" autocomplete="url"></label>
@@ -430,21 +433,28 @@ let j={};try{j=await r.json()}catch{}
 if(!r.ok){const e=new Error(j.error?.message||'HTTP '+r.status);e.code=r.status;e.msg=JSON.stringify(j.error||'');throw e}
 const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();if(!t){const e=new Error('빈 응답: '+(j.promptFeedback?.blockReason||j.candidates?.[0]?.finishReason||'?'));e.code='empty';throw e}return t}
 /* 호출 재시도 정책 (본 번역·미리 번역 공통)
-   - 실패하면 RETRY_MS(3초) 기다렸다가 다시 호출
-   - 같은 키·모델로 RETRY_MAX(5)회 연속 실패하면 그 모델을 잠시 쉬게 하고 다음 모델로 전환
-   - 한 API 키의 모델이 모두 쉬는 중이면 pick()이 다음 API 키로 넘어감 */
-const RETRY_MS=3000,RETRY_MAX=5;
-async function waitMs(ms,ctl){const end=Date.now()+ms;while(Date.now()<end){if(ctl.stop)throw'stop';await sl(Math.min(250,end-Date.now()))}}
-async function tChunk(text,pref,ctl,ui){const fc={};let sw=0;while(true){if(ctl.stop)throw'stop';if(!models().length)throw new Error('사용할 모델이 없습니다. 설정에서 모델을 하나 이상 켜세요');const c=pick(pref);
+   [일반 오류] 실패하면 RETRY_MS(3초) 후 재호출, 같은 키·모델로 RETRY_MAX(5)회 연속 실패하면 그 모델을 잠시 쉬게 하고 다음 모델로 전환
+              (한 API 키의 모델이 모두 쉬는 중이면 pick()이 다음 API 키로 넘어감)
+   [구글 서버 과부화(503/504/overloaded)] 모델을 쉬게 하지 않음. 5초 뒤 1회 재시도 → 또 과부화면 알림창 표시 후 정상 응답까지 1분마다 재시도 */
+const RETRY_MS=3000,RETRY_MAX=5,OV_FIRST_MS=5000,OV_LOOP_MS=60000;
+const isOverload=e=>!!e&&(e.code==503||e.code==504||/overloaded|high demand/i.test(e.msg||e.message||''));
+const showOv=()=>{const o=$('#ovn');if(o)o.style.display='block'},hideOv=()=>{const o=$('#ovn');if(o)o.style.display='none'};
+async function waitMs(ms,ctl,cb){const end=Date.now()+ms;while(Date.now()<end){if(ctl.stop)throw'stop';if(cb)cb(end-Date.now());await sl(Math.min(250,end-Date.now()))}}
+async function tChunk(text,pref,ctl,ui){const fc={};let sw=0,ov=0,shown=false;while(true){if(ctl.stop)throw'stop';if(!models().length)throw new Error('사용할 모델이 없습니다. 설정에서 모델을 하나 이상 켜세요');const c=pick(pref);
 if(!c){const w=nextWait();if(w==null)throw new Error('사용 가능한 API 키가 없습니다. 설정에서 키를 등록/확인하세요.');const end=Date.now()+w;while(Date.now()<end){if(ui)spin(false);if(ctl.stop)throw'stop';if(ui)st(`⏳ 모든 API 사용량 제한 — ${fmtDur(end-Date.now())} 후 자동 재개${w>120000?` (RPD 초기화 ${fmtTz(end)} ${tzShort()})`:''}`);await sl(1000)}continue}
 const id=c.k.key+'|'+c.m,nm=`${c.k.label} / ${MN[c.m]||c.m}`;
-try{if(ui){st(`번역 중… (${nm})${fc[id]?` · 재시도 ${fc[id]+1}/${RETRY_MAX}`:''}`);spin(true)}return await call(c,text)}
+try{if(ui){st(`번역 중… (${nm})${fc[id]?` · 재시도 ${fc[id]+1}/${RETRY_MAX}`:''}`);spin(true)}const r=await call(c,text);if(shown)hideOv();return r}
 catch(e){if(e==='stop')throw e;const n=Date.now(),m=e.msg||e.message||'';logE('API',e,{모델:MN[c.m]||c.m,키:c.k.label,코드:e.code,응답:e.msg,재시도:fc[id]||0},e.code==429?'info':[500,503,504].includes(e.code)||e.code==null?'warn':'error');c.k.cool=c.k.cool||{};
+if(isOverload(e)){ov++;
+if(ov==1){await waitMs(OV_FIRST_MS,ctl,ui?r=>st(`⚠ 구글 AI 서버 과부화 감지 — ${Math.ceil(r/1000)}초 후 다시 시도`):null);continue}
+if(ui&&!shown){shown=true;showOv()}
+await waitMs(OV_LOOP_MS,ctl,ui?r=>st(`⚠ 구글 AI 서버 과부화 — ${fmtDur(r)} 후 자동 재시도 (정상 응답까지 1분마다 반복)`):null);continue}
+ov=0;
 let retry=false,cd=20000;
 if(e.code==429){const day=/PerDay|per day|daily/i.test(m),z=/limit:\s*0\b/.test(m);
 if(z)c.k.cool[c.m]=n+864e5;else if(day){const t=dayEnd();c.k.cool[c.m]=t;(c.k.rpd=c.k.rpd||{})[c.m]=t}else{retry=true;cd=60000}
 if(!retry&&ui)st(`⚠ ${c.k.label} · ${MN[c.m]||c.m} ${day?'일일(RPD)':'사용량'} 한도 → 다른 API/모델로 전환`)}
-else if(e.code==503||e.code==500||e.code==504)retry=true;
+else if(e.code==500)retry=true;
 else if(e.code==404)c.k.cool[c.m]=n+864e5;
 else if(e.code==400&&/API key|expired/i.test(m)||e.code==401||e.code==403&&/API key|leaked/i.test(m)){c.k.off=8e15;c.k.err=e.message}
 else if(e.code==403)c.k.cool[c.m]=n+864e5;
