@@ -330,7 +330,7 @@ const f=GF.find(g=>S.font.includes(g));if(f&&!document.getElementById('gf'+f)){c
 const t=$('#txt').style;t.fontFamily=S.font;t.fontSize=S.fsize+'px';t.lineHeight=S.lh;t.setProperty('--sg',(S.sg||0)+'em');$('#ttl').style.fontFamily=S.font}
 const qd=()=>{S.theme=S.theme=='dark'?'light':'dark';sv();applyTheme()};
 /* ---------- 라우팅 ---------- */
-let cur='read';function showV(v){cur=v;['read','lib','set'].forEach(x=>$('#'+x).classList.toggle('on',x==v));document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.view==v));if(v=='lib')rLib();if(v=='set'){S.setTab='';rSet()}}
+let cur='read';function showV(v){const prev=cur;if(prev=='read'&&v!='read')savePos();cur=v;['read','lib','set'].forEach(x=>$('#'+x).classList.toggle('on',x==v));document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.view==v));if(v=='lib')rLib();if(v=='set'){S.setTab='';rSet()}if(v=='read'&&prev!='read')requestAnimationFrame(restorePos)}
 const go=v=>{location.hash=v};onhashchange=()=>showV(location.hash.slice(1)||'read');
 /* ---------- 크롤링 ---------- */
 const abs=(h,b)=>{try{if(!h||/^(javascript|#)/.test(h))return'';return new URL(h,b).href.split('#')[0]}catch{return''}};
@@ -473,18 +473,35 @@ else sv()}}}
 const st=t=>document.querySelectorAll('.stt').forEach(e=>e.textContent=t),spin=on=>document.querySelectorAll('.spin').forEach(e=>e.style.display=on?'inline-block':'none');
 /* ---------- 화면 출력 (줄 단위, 원문 줄바꿈 유지) ---------- */
 const OPEN=new Set();
-function paint(){const e=R.ep,o=$('#ot');if(!e){$('#src').innerHTML='';$('#ttl').textContent='';$('#txt').textContent='';o.style.display='none';o.dataset.e='';$('#pg').style.display='none';$('#pgi').style.width='0';OPEN.clear();return}$('#pg').style.display='block'
+/* ---------- 읽던 위치 기억 (회차별 ep.rp={i:맨 위 줄 번호,o:오프셋,p:읽은 %}) ---------- */
+let pe=null,TOP1=false,LOCK=0;
+const HDR=()=>($('header.app-header')||{}).offsetHeight||68;
+function curAnchor(){const e=R.ep;if(!e||!e.lines)return null;const ps=document.querySelectorAll('#txt p[data-i]');if(!ps.length)return null;
+const H=HDR(),vh=innerHeight;let top=null,bot=null,last=null;
+for(const p of ps){const r=p.getBoundingClientRect(),i=+p.dataset.i;last=i;if(top==null&&r.bottom>H+1)top={i,o:Math.round(r.top-H)};if(r.top<vh)bot=i;else if(top)break}
+if(!top)top={i:last,o:0};if(bot==null)bot=top.i;
+const n=Math.max(1,e.lines.length-1),end=e.tr.every(x=>x!=null)&&scrollY+vh>=document.documentElement.scrollHeight-4;
+top.p=end?100:Math.min(100,Math.round(bot/n*100));return top}
+function setAnchor(a){let el=document.querySelector(`#txt p[data-i="${a.i}"]`);
+if(!el)for(const p of document.querySelectorAll('#txt p[data-i]'))if(+p.dataset.i>=a.i){el=p;break}
+if(!el)return;LOCK=Date.now()+400;scrollTo(0,Math.max(0,scrollY+el.getBoundingClientRect().top-HDR()-(a.o||0)))}
+function savePos(){const e=R.ep;if(cur!='read'||!e||!e.lines||Date.now()<LOCK)return;const a=curAnchor();if(!a)return;const o=e.rp;
+if(o&&o.i==a.i&&o.o==a.o&&o.p==a.p&&S.last==e.id)return;e.rp=a;if(S.last!=e.id){S.last=e.id;sv()}put('eps',e).catch(()=>{})}
+function restorePos(){const e=R.ep;if(e&&e.rp&&cur=='read')setAnchor(e.rp)}
+function paint(){const e=R.ep,o=$('#ot');if(!e){pe=null;$('#src').innerHTML='';$('#ttl').textContent='';$('#txt').textContent='';o.style.display='none';o.dataset.e='';$('#pg').style.display='none';$('#pgi').style.width='0';OPEN.clear();return}$('#pg').style.display='block'
 if(o.dataset.e!==e.id){o.dataset.e=e.id;o.style.display='none';OPEN.clear()}
 $('#ttl').textContent=e.tr[0]||e.lines[0];$('#src').innerHTML='🔗 <a href="'+esc(e.url||e.id)+'" target="_blank" rel="noopener">원문 링크 열기</a> · <a href="#" onclick="cpU();return false">복사</a>';
 let h='',pend=false;for(let i=1;i<e.lines.length;i++){const t=e.tr[i];
 if(t==null){if(!pend){h+='<p class="pd">…</p>';pend=true}continue}
 if(t===''){if(!pend)h+='<p class="bl"></p>';continue}
 pend=false;h+=`<p data-i="${i}">${esc(t)}</p>`+(OPEN.has(i)?`<div class="orig">${esc(e.lines[i])}</div>`:'')}
+const same=e.id===pe,keep=same&&cur=='read'?curAnchor():null;
 $('#txt').innerHTML=h;
+if(!same){pe=e.id;if(S.last!=e.id){S.last=e.id;sv()}if(cur=='read'){if(TOP1||!e.rp){LOCK=Date.now()+400;scrollTo(0,0)}else setAnchor(e.rp)}TOP1=false}else if(keep)setAnchor(keep)
 const n=e.tr.filter(x=>x!=null).length;$('#pgi').style.width=(n/e.lines.length*100)+'%'}
 function resetMain(){
 if(!confirm('메인 화면의 입력값과 번역 표시만 초기화합니다.\\n현재 진행 중인 번역은 중단하지 않으며, 내 서재에 저장된 번역본은 삭제되지 않습니다.'))return;
-R.ep=null;OPEN.clear();$('#url').value='';$('#wn').value='';
+R.ep=null;pe=null;S.last='';sv();OPEN.clear();$('#url').value='';$('#wn').value='';
 $('#ttl').textContent='';$('#ot').textContent='';$('#ot').style.display='none';$('#ot').dataset.e='';
 $('#src').textContent='';$('#txt').innerHTML='';$('#pgi').style.width='0';$('#pg').style.display='none';
 document.querySelectorAll('.stt').forEach(e=>e.textContent='');document.querySelectorAll('.pfs').forEach(e=>e.textContent='');
@@ -549,9 +566,9 @@ if(num==null&&!silent){const a=prompt('이 회차가 몇 화인지 숫자로 입
 if(num==null){const es=await all('eps');num=es.filter(e=>e.wid==w.id).length+1}
 const lines=[c.title,...c.text.split('\n')];ep={id:url,url,wid:w.id,num,ct:Date.now(),title:c.title,lines,tr:lines.map(s=>s.trim()?null:''),done:false,next:c.next,prev:c.prev};
 if(from)if(dir>0)ep.prev=from;else ep.next=from;await put('eps',ep);return ep}
-async function openUrl(url,wid,auto,from,dir,force){url=nu(url);if(R.busy){R.stop=true;while(R.busy)await sl(100)}
+async function openUrl(url,wid,auto,from,dir,force){url=nu(url);savePos();if(R.busy){R.stop=true;while(R.busy)await sl(100)}
 st('불러오는 중…');spin(true);let ep;try{ep=await ensureEp(url,wid,from,dir,false)}finally{spin(false)}
-R.ep=ep;if(from)scrollTo(0,0);$('#url').value=url;const w=(await all('works')).find(x=>x.id==ep.wid);if(w)$('#wn').value=w.title;paint();
+R.ep=ep;if(from)TOP1=true;$('#url').value=url;const w=(await all('works')).find(x=>x.id==ep.wid);if(w)$('#wn').value=w.title;paint();TOP1=false;
 const inf=INF.has(ep.id);st(ep.done?'✔ 저장된 번역본 (API 사용 안 함)':inf?'⏩ 미리 번역 중인 회차입니다 — 완료되면 자동으로 표시됩니다':'');
 if(auto&&!inf&&(force||!ep.done))translate(ep,force);if(ep.done)kickPrefetch(ep);return ep}
 async function start(){const u=$('#url').value.trim();if(!u)return toast('링크를 입력하세요');if(!S.keys.length)return toast('설정에서 API 키를 먼저 등록하세요');
@@ -596,7 +613,7 @@ const srt=(a,nm,ct)=>{const{k,d}=S.fs;return a.sort((x,y)=>(k=='date'?ct(x)-ct(y
 const wct=w=>+String(w.id).slice(1)||0,hostOf=u=>{try{return new URL(u).hostname}catch{return u}};
 async function rLib(){const ws=await all('works'),es=(await all('eps')).map(mig);let h='';
 if(LW){const w=ws.find(x=>x.id==LW);if(!w){LW=null;return rLib()}
-h=`<div class=bar><button onclick="LW=null;rLib()">← 목록</button><button onclick="renW()">이름변경</button><button onclick="mvW(LW)">📁 이동</button><button class=dg onclick="delW()">삭제</button></div><h3>${esc(w.title)}</h3>${sortBar()}`+sortEps(es.filter(e=>e.wid==LW)).map(e=>`<div class=row><span style="flex:1" data-u="${esc(e.id)}" onclick="openEp(this.dataset.u)">${e.num}화 · ${esc(e.tr[0]||e.title)} <small>${e.done?'✔완료':'⏳'+e.tr.filter(x=>x!=null).length+'/'+e.lines.length}</small>${e.tt?'<br><small>'+fmtT(e.tt)+' 번역</small>':''}<br><small><a href="${esc(e.url||e.id)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">🔗 ${esc(hostOf(e.url||e.id))}</a></small></span><button data-u="${esc(e.id)}" onclick="editNum(this.dataset.u)">✎</button><button class=dg data-u="${esc(e.id)}" onclick="delE(this.dataset.u)">🗑</button></div>`).join('')||'<p class=mu>회차 없음</p>'}
+h=`<div class=bar><button onclick="LW=null;rLib()">← 목록</button><button onclick="renW()">이름변경</button><button onclick="mvW(LW)">📁 이동</button><button class=dg onclick="delW()">삭제</button></div><h3>${esc(w.title)}</h3>${sortBar()}`+sortEps(es.filter(e=>e.wid==LW)).map(e=>`<div class=row><span style="flex:1" data-u="${esc(e.id)}" onclick="openEp(this.dataset.u)">${e.num}화 · ${esc(e.tr[0]||e.title)} <small>${e.done?'✔완료':'⏳'+e.tr.filter(x=>x!=null).length+'/'+e.lines.length}</small>${e.rp&&e.rp.p!=null?'<br><small>📖 '+e.rp.p+'% 읽음'+(e.id==S.last?' · 마지막으로 읽던 회차':'')+'</small>':''}${e.tt?'<br><small>'+fmtT(e.tt)+' 번역</small>':''}<br><small><a href="${esc(e.url||e.id)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">🔗 ${esc(hostOf(e.url||e.id))}</a></small></span><button data-u="${esc(e.id)}" onclick="editNum(this.dataset.u)">✎</button><button class=dg data-u="${esc(e.id)}" onclick="delE(this.dataset.u)">🗑</button></div>`).join('')||'<p class=mu>회차 없음</p>'}
 else{const fo=LF&&S.fd.find(f=>f.id==LF);if(LF&&!fo)LF=null;
 const inF=w=>fo?w.fid==fo.id:!w.fid||!S.fd.some(f=>f.id==w.fid);
 h=fo?`<div class=bar><button onclick="LF=null;rLib()">← 폴더 목록</button><button onclick="renF()">이름변경</button><button class=dg onclick="delF()">폴더 삭제</button></div><h3>📁 ${esc(fo.name)}</h3>`:`<div class=bar><button class=p onclick="addF()">📁 폴더 추가</button></div>`;
@@ -768,6 +785,12 @@ try{await saveBackup(false);if(!S.abq)toast('💾 자동 백업 완료')}catch(e
 async function firstRun(){if(localStorage.rc||!FS())return;localStorage.rc=1;const ws=await all('works');if(ws.length||S.keys.length)return;
 const t=await findBackup();if(t){try{await applyBackup(t);toast('✔ 백업에서 자동 복원했습니다');reloadSoon();return}catch{}}$('#rb').style.display='flex'}
 /* ---------- 새로고침 (버튼 + 메인 화면 당겨서 새로고침) ---------- */
+let sT;addEventListener('scroll',()=>{clearTimeout(sT);sT=setTimeout(savePos,500)},{passive:true});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(sT);savePos()}});
+addEventListener('pagehide',()=>{clearTimeout(sT);savePos()});
+async function restoreLast(){if(!S.last||R.ep)return;let ep=await get('eps',S.last);if(!ep)return;ep=mig(ep);if(!ep.lines)return;
+R.ep=ep;$('#url').value=ep.url||ep.id;const w=await get('works',ep.wid);if(w)$('#wn').value=w.title;paint();
+st(ep.done?'✔ 저장된 번역본 (API 사용 안 함)':'⏸ 저장된 회차입니다 — [번역 시작]으로 이어서 번역할 수 있습니다')}
 let rfBusy=false;
 async function refreshView(){if(rfBusy)return;rfBusy=true;const i=$('#rfi');if(i)i.classList.add('spinning');
 try{if(cur=='read'){const e=R.ep;if(e){if(INF.has(e.id))R.ep=INF.get(e.id).ep;else{const f=await get('eps',e.id);if(f)R.ep=mig(f)}paint()}pfSt()}
@@ -782,5 +805,5 @@ addEventListener('touchmove',e=>{if(y0==null)return;const d=e.touches[0].clientY
 pull=Math.min(d,150);ind.style.transition='none';ind.textContent=pull>=TH?'↻ 놓으면 새로고침':'↓ 당겨서 새로고침';ind.style.opacity=String(Math.min(1,pull/TH));ind.style.transform=`translate(-50%,${pull*.45-60}px)`},{passive:true});
 const end=()=>{if(y0==null)return;const go=pull>=TH;y0=null;pull=0;reset();if(go)refreshView()};
 addEventListener('touchend',end,{passive:true});addEventListener('touchcancel',()=>{y0=null;pull=0;reset()},{passive:true})})();
-idb().then(async()=>{applyTheme();showV(location.hash.slice(1)||'read');await firstRun()});
+idb().then(async()=>{applyTheme();showV(location.hash.slice(1)||'read');await restoreLast();await firstRun()});
 </script></body></html>
