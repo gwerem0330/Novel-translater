@@ -197,6 +197,9 @@ h4{font-size:calc(14px * var(--ui-scale,1))}
 #toast{font-size:calc(13px * var(--ui-scale,1))}
 #ovn{display:none;margin:0 0 18px;padding:14px 16px;border:1px solid var(--danger);border-radius:12px;background:color-mix(in srgb,var(--danger) 10%,var(--surface));color:var(--fg);font-size:calc(14px * var(--ui-scale,1));font-weight:650;cursor:pointer;box-shadow:var(--shadow)}
 #ovn small{display:block;margin-top:4px;font-weight:400;color:var(--muted)}
+#rfi{display:inline-block}#rfi.spinning{animation:spn .7s linear infinite}
+.header-tools{display:flex;align-items:center;gap:2px}
+#ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 64px);transform:translate(-50%,-60px);opacity:0;z-index:15;pointer-events:none;background:var(--surface);color:var(--fg);border:1px solid var(--border);border-radius:20px;padding:7px 14px;font-size:calc(13px * var(--ui-scale,1));box-shadow:var(--shadow);white-space:nowrap}
 </style></head><body>
 <header class="app-header">
   <a class="header-brand" href="#read" onclick="go('read');return false" aria-label="괴렘 번역기 홈">
@@ -208,7 +211,7 @@ h4{font-size:calc(14px * var(--ui-scale,1))}
     <button class="nav-btn" data-view="lib" onclick="go('lib')">내 서재</button>
     <button class="nav-btn" data-view="set" onclick="go('set')">설정</button>
   </nav>
-  <button class="theme-btn" onclick="qd()" title="라이트·다크 전환" aria-label="테마 전환">◐</button>
+  <div class="header-tools"><button class="theme-btn" onclick="refreshView()" title="새로고침" aria-label="새로고침"><span id="rfi">↻</span></button><button class="theme-btn" onclick="qd()" title="라이트·다크 전환" aria-label="테마 전환">◐</button></div>
 </header>
 <div id="rb" class="row" style="display:none;flex-wrap:wrap;margin:6px 10px"><span style="flex:1;min-width:200px">저장된 백업을 자동으로 찾지 못했습니다. 이전 백업 파일이 있으면 직접 선택해 불러올 수 있어요.</span><button class="p" onclick="pickBackup()">백업 파일 선택</button><button onclick="$('#rb').style.display='none'">닫기</button></div><input type="file" id="bf" accept=".json,application/json" style="display:none" onchange="onPick(this)">
 <main class="app-shell">
@@ -218,6 +221,7 @@ h4{font-size:calc(14px * var(--ui-scale,1))}
     <h1>읽고 싶은 이야기를 번역하세요.</h1>
     <p>원문 링크와 작품명을 입력하면 번역을 시작합니다. 번역본은 자동으로 내 서재에 저장됩니다.</p>
   </section>
+  <div id="ptr"></div>
   <div id="ovn" role="alert" onclick="hideOv()">⚠ 구글 AI 서버 과부화로 인해 현재 번역할수 없습니다. 잠시 후 다시 시도해주세요.<small>클릭하면 닫힙니다 · 정상 응답이 올 때까지 1분마다 자동으로 다시 시도합니다</small></div>
   <section class="reader-card">
     <div class="input-grid">
@@ -558,16 +562,27 @@ async function openEp(u){go('read');await sl(50);try{await openUrl(u,null,false)
 /* ---------- 번역 수정 ---------- */
 let ls='';document.addEventListener('selectionchange',()=>{const s=getSelection(),t=s.toString().trim();if(t&&s.anchorNode&&$('#txt').contains(s.anchorNode)){ls=t;$('#fab').style.display='block'}else setTimeout(()=>{if(!getSelection().toString().trim()&&$('#md').style.display!='flex')$('#fab').style.display='none'},400)});
 const oe=()=>{$('#e1').value=ls;$('#e2').value='';$('#e3').value='';$('#md').style.display='flex'};
-/* 저장된 모든 번역본(완료·미리 번역·진행 중)에서 단어를 찾아 바꿈 — API 호출 없음 */
-async function applyAll(f,t){const m=new Map();for(const j of INF.values())m.set(j.ep.id,j.ep);if(R.ep)m.set(R.ep.id,R.ep);
+/* 저장된 모든 번역본(완료·미리 번역·진행 중)에서 단어를 찾아 바꿈 — API 호출 없음. pairs=[[찾을말,바꿀말],...] */
+async function applyAll(pairs){const m=new Map();for(const j of INF.values())m.set(j.ep.id,j.ep);if(R.ep)m.set(R.ep.id,R.ep);
 for(const e of await all('eps'))if(!m.has(e.id))m.set(e.id,mig(e));
 let eps=0,hits=0;
-for(const e of m.values()){if(!e.tr)continue;let c=0;for(let i=0;i<e.tr.length;i++){const x=e.tr[i];if(x==null||!x.includes(f))continue;c+=x.split(f).length-1;e.tr[i]=x.split(f).join(t)}
+for(const e of m.values()){if(!e.tr)continue;let c=0;
+for(let i=0;i<e.tr.length;i++){let x=e.tr[i];if(x==null)continue;const o=x;
+for(const[f,t]of pairs)if(f&&x.includes(f)){c+=x.split(f).length-1;x=x.split(f).join(t)}
+if(x!==o)e.tr[i]=x}
 if(c){hits+=c;eps++;await put('eps',e)}}
 return{eps,hits}}
+async function addGl(){const f=$('#g1').value.trim(),t=$('#g2').value.trim();if(!f||!t)return toast('잘못된 표현과 올바른 표현을 입력하세요');
+const sr=$('#g3').value.trim(),g=S.gl.find(x=>x.from==f);g?(g.to=t,g.src=sr):S.gl.push({from:f,to:t,src:sr});sv();
+const r=await applyAll([[f,t]]);if(R.ep)paint();rSet();toast(r.hits?`저장됨 · 저장된 번역본 ${r.eps}개 회차 ${r.hits}곳 바꿈`:'저장됨 · 바꿀 단어가 없어 다음 번역부터 적용됩니다')}
+async function applyGlAll(){const all_=S.gl.filter(g=>g.from&&g.to),ps=all_.filter(g=>!g.to.includes(g.from)).map(g=>[g.from,g.to]);
+if(!ps.length)return toast('적용할 용어가 없습니다');
+if(!confirm('용어집의 모든 단어를 저장된 번역본(미리 번역 포함)에서 찾아 바꿉니다.\nAPI 호출은 하지 않습니다.'))return;
+const r=await applyAll(ps),sk=all_.length-ps.length;if(R.ep)paint();
+toast((r.hits?`${r.eps}개 회차 ${r.hits}곳 바꿈`:'바꿀 단어가 없습니다')+(sk?` (바꿀 말에 찾을 말이 들어있는 ${sk}개는 건너뜀)`:''))}
 async function ok(){const f=$('#e1').value.trim(),t=$('#e2').value.trim();if(!f||!t)return toast('두 칸을 입력하세요');
 const g=S.gl.find(x=>x.from==f);g?(g.to=t,g.src=$('#e3').value.trim()):S.gl.push({from:f,to:t,src:$('#e3').value.trim()});sv();
-const r=await applyAll(f,t);if(R.ep)paint();$('#md').style.display='none';$('#fab').style.display='none';
+const r=await applyAll([[f,t]]);if(R.ep)paint();$('#md').style.display='none';$('#fab').style.display='none';
 toast(r.hits?`저장됨 · 저장된 번역본 ${r.eps}개 회차 ${r.hits}곳 바꿈 (다음 번역에도 적용)`:'저장됨 · 바꿀 단어가 없어 다음 번역부터 적용됩니다')}
 const chNum=t=>{t=String(t||'').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248));for(const x of [/(\d+)\s*(?:화|話|회|장|편)/,/第\s*(\d+)/,/(?:chapter|chap\.?|ch\.?|episode|ep\.?|#)\s*(\d+)/i,/(\d+)\s*$/,/(\d+)/]){const m=x.exec(t);if(m)return+m[1]}return null};
 const fmtT=t=>{const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
@@ -654,7 +669,7 @@ panel=`<section class="settings-card">
 <div class="section-head"><h3>번역 수정 용어집</h3><p>등록한 표현은 이후 번역에 반영됩니다. 본문에서 단어를 선택해 빠르게 추가할 수도 있습니다.</p></div>
 ${S.gl.map((g,i)=>`<div class="row"><span>${esc(g.from)} → <b>${esc(g.to)}</b> ${g.src?'<small>원문: '+esc(g.src)+'</small>':''}</span><button class="dg" onclick="S.gl.splice(${i},1);sv();rSet()">삭제</button></div>`).join('')||'<p class="settings-note">등록된 용어가 없습니다.</p>'}
 <div class="glossary-fields"><input id="g1" placeholder="잘못된 번역 표현"><input id="g2" placeholder="사용할 올바른 표현"><input id="g3" placeholder="원문 단어 (선택)"></div>
-<button class="p" onclick="if($('#g1').value.trim()&&$('#g2').value.trim()){S.gl.push({from:$('#g1').value.trim(),to:$('#g2').value.trim(),src:$('#g3').value.trim()});sv();rSet()}else toast('잘못된 표현과 올바른 표현을 입력하세요')">용어 추가</button>
+<div class="settings-actions"><button class="p" onclick="addGl()">용어 추가</button><button onclick="applyGlAll()">저장된 번역본에 전체 적용</button></div>
 </section>`;
 }else if(S.setTab=='theme'){
 const T=[['light','라이트'],['dark','다크'],['sepia','세피아'],['black','블랙'],['green','그린'],['custom','사용자 지정']];
@@ -752,5 +767,20 @@ async function autoBk(){if(!S.ab||!FS())return;S.bc=(S.bc||0)+1;sv();if(S.bc<(S.
 try{await saveBackup(false);if(!S.abq)toast('💾 자동 백업 완료')}catch(e){logE('자동 백업',e);if(!S.abq)toast('⚠ 자동 백업 실패: '+(e.message||e))}}
 async function firstRun(){if(localStorage.rc||!FS())return;localStorage.rc=1;const ws=await all('works');if(ws.length||S.keys.length)return;
 const t=await findBackup();if(t){try{await applyBackup(t);toast('✔ 백업에서 자동 복원했습니다');reloadSoon();return}catch{}}$('#rb').style.display='flex'}
+/* ---------- 새로고침 (버튼 + 메인 화면 당겨서 새로고침) ---------- */
+let rfBusy=false;
+async function refreshView(){if(rfBusy)return;rfBusy=true;const i=$('#rfi');if(i)i.classList.add('spinning');
+try{if(cur=='read'){const e=R.ep;if(e){if(INF.has(e.id))R.ep=INF.get(e.id).ep;else{const f=await get('eps',e.id);if(f)R.ep=mig(f)}paint()}pfSt()}
+else if(cur=='lib')await rLib();else rSet();
+await sl(350);toast('🔄 새로고침했습니다')}
+catch(x){toast('⚠ 새로고침 실패: '+(x.message||x))}
+finally{rfBusy=false;if(i)i.classList.remove('spinning')}}
+(()=>{const ind=$('#ptr'),TH=90;let y0=null,pull=0;
+const reset=()=>{ind.style.transition='transform .2s,opacity .2s';ind.style.transform='translate(-50%,-60px)';ind.style.opacity='0'};
+addEventListener('touchstart',e=>{y0=null;pull=0;if(cur!='read'||scrollY>0||e.touches.length!=1)return;if($('#md').style.display=='flex'||$('#mv').style.display=='flex')return;if(e.target.closest&&e.target.closest('input,textarea,select,button,a'))return;if(getSelection().toString().trim())return;y0=e.touches[0].clientY},{passive:true});
+addEventListener('touchmove',e=>{if(y0==null)return;const d=e.touches[0].clientY-y0;if(d<=0||scrollY>0){pull=0;reset();return}
+pull=Math.min(d,150);ind.style.transition='none';ind.textContent=pull>=TH?'↻ 놓으면 새로고침':'↓ 당겨서 새로고침';ind.style.opacity=String(Math.min(1,pull/TH));ind.style.transform=`translate(-50%,${pull*.45-60}px)`},{passive:true});
+const end=()=>{if(y0==null)return;const go=pull>=TH;y0=null;pull=0;reset();if(go)refreshView()};
+addEventListener('touchend',end,{passive:true});addEventListener('touchcancel',()=>{y0=null;pull=0;reset()},{passive:true})})();
 idb().then(async()=>{applyTheme();showV(location.hash.slice(1)||'read');await firstRun()});
 </script></body></html>
